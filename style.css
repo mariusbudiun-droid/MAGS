@@ -534,6 +534,8 @@ input[type="date"], input[type="time"]{max-width:100%;width:100%;min-width:0;box
 .cat .del{background:none;border:none;color:var(--ink-soft);font-size:18px;cursor:pointer;padding:0 2px;flex:none;}
 
 .tx{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line-soft);cursor:pointer;}
+.mov-month{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:14px 0 4px;padding-top:6px;}
+.mov-month:first-child{margin-top:0;padding-top:0;}
 .tx:last-child{border-bottom:none;}
 .tx .ti{font-weight:700;font-size:14.5px;}
 .tx .tm{font-size:11.5px;color:var(--ink-soft);margin-top:1px;}

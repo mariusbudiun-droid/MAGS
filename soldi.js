@@ -52,7 +52,7 @@ async function loadSoldiAll(){
   soldi.categories = cats||[];
 
   const [{ data: tx }, { data: bud }, { data: bills }, { data: goals }] = await Promise.all([
-    sb.from('transactions').select('*').eq('household_id', hid).order('tx_date',{ascending:false}).limit(100),
+    sb.from('transactions').select('*').eq('household_id', hid).order('tx_date',{ascending:false}).limit(500),
     sb.from('budgets').select('*').eq('household_id', hid),
     sb.from('recurring_bills').select('*').eq('household_id', hid).eq('active',true).order('next_due'),
     sb.from('savings_goals').select('*').eq('household_id', hid).order('sort_order'),
@@ -102,10 +102,26 @@ function renderPanoramica(){
 }
 
 // ---------- MOVIMENTI ----------
+let movMonthsBack = 0; // 0 = solo mese corrente
+function movMonthKey(dateStr){ return (dateStr||'').slice(0,7); } // YYYY-MM
+function movMonthKeyBack(n){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-n); return d.toISOString().slice(0,7); }
+function movMonthLabel(key){ const [y,m]=key.split('-'); const d=new Date(+y,+m-1,1); const s=d.toLocaleDateString('it-IT',{month:'long',year:'numeric'}); return s.charAt(0).toUpperCase()+s.slice(1); }
+
 function renderMovimenti(){
   const wrap=$('sol-txlist'); wrap.innerHTML='';
-  if(soldi.transactions.length===0){ wrap.innerHTML='<div class="sol-empty">Nessun movimento. Tocca + per aggiungere.</div>'; return; }
-  soldi.transactions.slice(0,60).forEach(t=>{
+  const txs=soldi.transactions||[];
+  if(txs.length===0){ wrap.innerHTML='<div class="sol-empty">Nessun movimento. Tocca + per aggiungere.</div>'; return; }
+  const cutoff=movMonthKeyBack(movMonthsBack); // mese più vecchio da mostrare
+  const visible=txs.filter(t=>movMonthKey(t.tx_date)>=cutoff);
+  if(visible.length===0){ wrap.innerHTML='<div class="sol-empty">Nessun movimento in questo periodo.</div>'; }
+  let curMonth=null;
+  visible.forEach(t=>{
+    const mk=movMonthKey(t.tx_date);
+    if(mk!==curMonth){
+      curMonth=mk;
+      const h=document.createElement('div'); h.className='mov-month'; h.textContent=movMonthLabel(mk);
+      wrap.appendChild(h);
+    }
     const c=catById(t.category_id);
     const sign = t.kind==='entrata' ? 'pos' : (t.kind==='uscita'?'neg':'');
     const pref = t.kind==='entrata'?'+':(t.kind==='uscita'?'−':'');
@@ -117,6 +133,15 @@ function renderMovimenti(){
     row.onclick=()=>openTxModal(t);
     wrap.appendChild(row);
   });
+  // pulsante: mostra il mese precedente
+  const hasOlder=txs.some(t=>movMonthKey(t.tx_date)<cutoff);
+  if(hasOlder){
+    const prevKey=movMonthKeyBack(movMonthsBack+1);
+    const btn=document.createElement('button'); btn.className='btn-ghost'; btn.style.marginTop='10px';
+    btn.textContent='↓ Mostra '+movMonthLabel(prevKey);
+    btn.onclick=()=>{ movMonthsBack++; renderMovimenti(); };
+    wrap.appendChild(btn);
+  }
 }
 
 // ---------- BUSTE (ex budget) ----------
