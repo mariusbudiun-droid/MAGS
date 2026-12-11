@@ -308,7 +308,7 @@
       </div>
 
       <div class="sub" id="sol-bol">
-        <div class="sec-row"><h2>Scadenze ricorrenti</h2><button class="editbtn" id="sol-add-bill">+ Aggiungi</button></div>
+        <div class="sec-row"><h2>Scadenze</h2><button class="editbtn" id="sol-add-bill">+ Aggiungi</button></div>
         <div class="card" id="sol-billlist" style="padding:6px 16px;"></div>
       </div>
 
@@ -573,16 +573,34 @@
     </div>
   </div>
 
+  <!-- Modal pagamento scadenza -->
+  <div class="modal hidden" id="pay-modal">
+    <div class="modal-card">
+      <h2 class="modal-title" id="pay-title">Pagare</h2>
+      <p id="pay-msg" style="font-size:14px;color:var(--ink-soft);"></p>
+      <div id="pay-buttons"></div>
+      <button class="btn-ghost" id="pay-cancel" style="margin-top:10px;">Annulla</button>
+    </div>
+  </div>
+
   <!-- Modal bolletta -->
   <div class="modal hidden" id="bill-modal">
     <div class="modal-card">
       <h2 class="modal-title">Scadenza</h2>
       <label class="field-label">Nome</label>
       <input class="field" id="bill-name" placeholder="Es. Luce, Affitto, Gas">
+      <label class="field-label">Tipo</label>
+      <select class="field" id="bill-type">
+        <option value="pagamento">Pagamento (escono soldi)</option>
+        <option value="promemoria">Promemoria (es. ISEE, domanda bonus)</option>
+      </select>
+      <div id="bill-pay-wrap">
       <label class="field-label">Importo € (se fisso; lascia vuoto se variabile)</label>
       <input class="field" id="bill-amount" type="text" inputmode="decimal" placeholder="variabile">
       <label class="checkbox-row"><input type="checkbox" id="bill-variable"> Importo variabile (lo chiede a ogni pagamento)</label>
       <div style="display:none;"><select class="field" id="bill-cat"></select></div>
+      <label class="field-label">Di solito si paga da</label>
+      <select class="field" id="bill-source"></select>
       <label class="field-label">Ogni quanto</label>
       <select class="field" id="bill-freq">
         <option value="1">Ogni mese</option>
@@ -597,8 +615,11 @@
         <option value="manuale">Manuale (premo io "Pagato")</option>
         <option value="auto">Domiciliata (esce da sola)</option>
       </select>
+      </div>
       <label class="field-label">Prossima scadenza</label>
       <input class="field" id="bill-due" type="date">
+      <label class="field-label">Nota (facoltativa)</label>
+      <input class="field" id="bill-note" placeholder="Es. online su INPS, IBAN scuola">
       <button class="btn-primary" id="bill-save">Salva</button>
       <button class="btn-ghost" id="bill-delete" style="margin-top:8px;display:none;color:#e23b5a;border-color:#e23b5a;">Elimina</button>
       <button class="btn-ghost" id="bill-cancel" style="margin-top:8px;">Annulla</button>

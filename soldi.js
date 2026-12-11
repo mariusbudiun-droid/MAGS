@@ -372,21 +372,41 @@ async function manageBusta(b, forced){
 }
 
 // ---------- BOLLETTE ----------
+function billSourceLabel(b){
+  if(b.is_reminder) return 'promemoria';
+  const bu=b.budget_id && soldi.budgets.find(x=>x.id===b.budget_id);
+  return bu ? `da ${bustaName(bu)}` : '';
+}
 function renderBollette(){
   const wrap=$('sol-billlist'); wrap.innerHTML='';
   if(soldi.bills.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna scadenza. Tocca + per aggiungere.</div>'; return; }
+  const oggi=new Date(); oggi.setHours(0,0,0,0);
+  const in7=new Date(oggi); in7.setDate(in7.getDate()+7);
+  const fineMese=new Date(oggi.getFullYear(), oggi.getMonth()+1, 0);
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const oggiS=iso(oggi), in7S=iso(in7), fineS=iso(fineMese);
+  const gruppi=[['Questa settimana',[]],['Questo mese',[]],['Più avanti',[]]];
   soldi.bills.forEach(b=>{
-    const d=new Date((b.next_due||'')+'T12:00:00');
-    const m=d.toLocaleDateString('it-IT',{month:'short'}); const day=d.getDate();
-    const row=document.createElement('div'); row.className='bill';
-    row.innerHTML=`<div class="bd"><div class="m">${m}</div><div class="d">${day}</div></div>
-      <div class="bill-mid"><div class="bn">${b.name}</div><div class="bm">in scadenza${b.auto_debit?' · domiciliato':''}</div></div>
-      <div class="bill-right"><div class="ba">${b.amount?eur(b.amount):'—'}</div>
-      <button class="bill-pay" data-id="${b.id}">Pagato</button></div>`;
-    row.querySelector('.bill-mid').onclick=()=>openBillModal(b);
-    row.querySelector('.bd').onclick=()=>openBillModal(b);
-    row.querySelector('.bill-pay').onclick=(e)=>{ e.stopPropagation(); payBill(b); };
-    wrap.appendChild(row);
+    const d=b.next_due||'9999-12-31';
+    if(d<=in7S) gruppi[0][1].push(b); else if(d<=fineS) gruppi[1][1].push(b); else gruppi[2][1].push(b);
+  });
+  gruppi.filter(g=>g[1].length).forEach(([titolo,lista])=>{
+    const h=document.createElement('div'); h.className='mov-month'; h.textContent=titolo; wrap.appendChild(h);
+    lista.forEach(b=>{
+      const d=new Date((b.next_due||'')+'T12:00:00');
+      const m=d.toLocaleDateString('it-IT',{month:'short'}); const day=d.getDate();
+      const scaduta=(b.next_due||'')<oggiS;
+      const info=[scaduta?'⚠️ scaduta':'', b.auto_debit?'domiciliata':'', billSourceLabel(b), b.note||''].filter(Boolean).join(' · ');
+      const row=document.createElement('div'); row.className='bill';
+      row.innerHTML=`<div class="bd"><div class="m">${m}</div><div class="d">${day}</div></div>
+        <div class="bill-mid"><div class="bn">${b.is_reminder?'📌 ':''}${b.name}</div><div class="bm" style="${scaduta?'color:#e23b5a;font-weight:700;':''}">${info||'in scadenza'}</div></div>
+        <div class="bill-right"><div class="ba">${b.is_reminder?'':(b.amount?eur(b.amount):'—')}</div>
+        <button class="bill-pay" data-id="${b.id}">${b.is_reminder?'Fatto':'Pagato'}</button></div>`;
+      row.querySelector('.bill-mid').onclick=()=>openBillModal(b);
+      row.querySelector('.bd').onclick=()=>openBillModal(b);
+      row.querySelector('.bill-pay').onclick=(e)=>{ e.stopPropagation(); payBill(b); };
+      wrap.appendChild(row);
+    });
   });
 }
 
@@ -405,15 +425,16 @@ async function checkBillAlerts(){
   // 1) domiciliate scadute → pagale da sole (con avviso)
   const autoPaid = [];
   for(const b of soldi.bills){
-    if(!b.auto_debit) continue;
+    if(!b.auto_debit || b.is_reminder) continue;
     if(!b.next_due || b.next_due > todayStr) continue;
     // importo: se variabile non possiamo indovinare → salta (la gestisci a mano)
     const amount = +b.amount||0;
     if(!amount || b.variable_amount) continue;
     // scala dal conto comune (o primo conto)
+    const bu = b.budget_id && soldi.budgets.find(x=>x.id===b.budget_id);
     const acc = soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
-    if(!acc) continue;
-    await settleBill(b, amount, { kind:'acc', id:acc.id });
+    if(!bu && !acc) continue;
+    await settleBill(b, amount, bu ? { kind:'bud', id:bu.id } : { kind:'acc', id:acc.id });
     autoPaid.push(`${b.name} (${eur(amount)})`);
   }
   if(autoPaid.length){
@@ -439,7 +460,8 @@ function showNextBillAlert(){
   const days = Math.round((due-today)/86400000);
   const when = days<0 ? `scaduta da ${-days} giorni` : days===0 ? 'scade oggi' : `scade tra ${days} giorni`;
   $('billalert-title').textContent = b.name;
-  $('billalert-msg').textContent = `${b.amount?eur(b.amount):'Importo variabile'} · ${when}.`;
+  $('billalert-msg').textContent = b.is_reminder ? `Promemoria · ${when}.${b.note?' '+b.note:''}` : `${b.amount?eur(b.amount):'Importo variabile'} · ${when}.`;
+  $('billalert-pay').textContent = b.is_reminder ? 'Fatto' : 'Paga ora';
   $('billalert-modal').classList.remove('hidden');
 }
 
@@ -456,9 +478,48 @@ $('billalert-later').addEventListener('click', ()=>{
   showNextBillAlert();
 });
 
-// segna una scadenza come pagata: scala da conto/busta, crea movimento, sposta avanti
+// sposta in avanti la scadenza (o la chiude se una tantum)
+async function advanceBill(b){
+  const freq = (b.freq_months!=null) ? b.freq_months : 1;
+  if(freq>0 && b.next_due){
+    const nd=new Date(b.next_due+'T12:00:00'); nd.setMonth(nd.getMonth()+freq);
+    await sb.from('recurring_bills').update({ next_due: nd.toISOString().slice(0,10) }).eq('id', b.id);
+  } else if(freq===0){
+    await sb.from('recurring_bills').update({ active:false }).eq('id', b.id);
+  }
+}
+// sceglie con dei pulsanti da dove prendere i soldi (la fonte abituale per prima)
+function chooseSource(b, amount){
+  return new Promise(resolve=>{
+    const sources=[];
+    const pref=b.budget_id && soldi.budgets.find(x=>x.id===b.budget_id);
+    if(pref) sources.push({ kind:'bud', id:pref.id, label:`${bustaIcon(pref)} ${bustaName(pref)}`, bal:pref.balance });
+    soldi.accounts.forEach(a=>{ if(!CONTI_PARTI_SEPARATE.includes(a.name)) sources.push({ kind:'acc', id:a.id, label:`${a.icon||'🏦'} ${a.name} (liberi)`, bal:a.balance }); });
+    soldi.budgets.forEach(bu=>{ if(!pref || bu.id!==pref.id) sources.push({ kind:'bud', id:bu.id, label:`${bustaIcon(bu)} ${bustaName(bu)}`, bal:bu.balance }); });
+    $('pay-title').textContent=`${b.name} · ${eur(amount)}`;
+    $('pay-msg').textContent='Da dove prendo i soldi?';
+    const wrap=$('pay-buttons'); wrap.innerHTML='';
+    const fine=v=>{ $('pay-modal').classList.add('hidden'); resolve(v); };
+    sources.forEach((src,i)=>{
+      const btn=document.createElement('button');
+      btn.className = i===0 ? 'btn-primary' : 'btn-ghost';
+      btn.style.marginTop = i===0 ? '12px' : '8px';
+      btn.textContent=`${src.label} · ${eur(src.bal)}`;
+      btn.onclick=()=>fine(src);
+      wrap.appendChild(btn);
+    });
+    $('pay-cancel').onclick=()=>fine(null);
+    $('pay-modal').classList.remove('hidden');
+  });
+}
 async function payBill(b){
-  const hid=state.household.id;
+  // promemoria: niente soldi, si segna fatto e si sposta avanti
+  if(b.is_reminder){
+    if(!confirm(`Segnare "${b.name}" come fatto?`)) return;
+    await advanceBill(b);
+    await loadSoldiAll(); renderBollette();
+    return;
+  }
   // importo: fisso salvato, oppure chiedi se variabile o mancante
   let amount = +b.amount || 0;
   if(b.variable_amount || !amount){
@@ -467,19 +528,10 @@ async function payBill(b){
     amount = parseFloat((raw||'').replace(',','.'));
     if(isNaN(amount) || amount<=0){ alert('Importo non valido.'); return; }
   }
-  // fonti: conti + buste
-  const sources = [];
-  soldi.accounts.forEach(a=> sources.push({ kind:'acc', id:a.id, label:`${a.icon||'🏦'} ${a.name} (${eur(+a.balance||0)})` }));
-  soldi.budgets.forEach(bu=>{ sources.push({ kind:'bud', id:bu.id, label:`✉️ ${bustaName(bu)} (${eur(+bu.balance||0)})` }); });
-  if(!sources.length){ alert('Nessun conto disponibile.'); return; }
-  const menu = sources.map((s,i)=>`${i+1}. ${s.label}`).join('\n');
-  const pick = await numPrompt(`Pagare "${b.name}" — ${eur(amount)}\nDa dove prendo i soldi?\n\n${menu}\n\nScrivi il numero:`, '1');
-  if(pick===null) return;
-  const idx = parseInt(pick,10)-1;
-  if(isNaN(idx) || idx<0 || idx>=sources.length){ alert('Scelta non valida.'); return; }
-  const src = sources[idx];
+  const src = await chooseSource(b, amount);
+  if(!src) return;
   await settleBill(b, amount, src);
-  alert(`✓ ${b.name} pagato — ${eur(amount)} scalati da ${src.label.replace(/\s*\(.*\)/,'')}.`);
+  alert(`✓ ${b.name} pagato — ${eur(amount)} da ${src.label}.`);
 }
 
 // esegue il pagamento vero e proprio (movimento + saldo + avanzamento scadenza)
@@ -495,13 +547,7 @@ async function settleBill(b, amount, src){
     await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'uscita', amount, from_budget:bud.id, category_id:b.category_id||null, description:`Pagamento ${b.name}`, tx_date:today, member_id:state.me?state.me.id:null }));
   }
   // avanza la scadenza secondo la frequenza (0 = una tantum → disattiva)
-  const freq = (b.freq_months!=null) ? b.freq_months : 1;
-  if(freq>0 && b.next_due){
-    const nd=new Date(b.next_due+'T12:00:00'); nd.setMonth(nd.getMonth()+freq);
-    await sb.from('recurring_bills').update({ next_due: nd.toISOString().slice(0,10) }).eq('id', b.id);
-  } else if(freq===0){
-    await sb.from('recurring_bills').update({ active:false }).eq('id', b.id);
-  }
+  await advanceBill(b);
   await syncBalancesFromLedger();
   await loadSoldiAll();
   renderBollette(); renderConti(); reloadBalances && reloadBalances();
@@ -930,9 +976,17 @@ function openBillModal(b){
   $('bill-cat').innerHTML = '<option value="">— Senza categoria —</option>' +
     soldi.categories.map(c=>`<option value="${c.id}">${c.icon||''} ${c.name}</option>`).join('');
   $('bill-cat').value = (b && b.category_id) ? b.category_id : '';
+  $('bill-source').innerHTML = '<option value="">🏦 Conto comune</option>' +
+    soldi.budgets.map(bu=>`<option value="${bu.id}">${bustaIcon(bu)} Busta ${bustaName(bu)}</option>`).join('');
+  $('bill-source').value = (b && b.budget_id) ? String(b.budget_id) : '';
+  $('bill-type').value = (b && b.is_reminder) ? 'promemoria' : 'pagamento';
+  $('bill-note').value = (b && b.note) || '';
+  billTypeUI();
   $('bill-delete').style.display=b?'block':'none';
   clearError('bill-error'); $('bill-modal').classList.remove('hidden');
 }
+function billTypeUI(){ $('bill-pay-wrap').style.display = $('bill-type').value==='promemoria' ? 'none' : 'block'; }
+$('bill-type').addEventListener('change', billTypeUI);
 $('bill-cancel').addEventListener('click', ()=>$('bill-modal').classList.add('hidden'));
 $('bill-modal').addEventListener('click', e=>{ if(e.target.id==='bill-modal') $('bill-modal').classList.add('hidden'); });
 $('sol-add-bill').addEventListener('click', ()=>openBillModal(null));
@@ -941,11 +995,15 @@ $('bill-save').addEventListener('click', async ()=>{
   const variable=$('bill-variable').checked;
   const amount=variable?null:(parseFloat(($('bill-amount').value||'').replace(',','.'))||null);
   if(!name){ showError('bill-error','Il nome è richiesto.'); return; }
-  const payload={ household_id:state.household.id, name, amount,
+  const reminder=$('bill-type').value==='promemoria';
+  const srcSel=$('bill-source').value;
+  const budget_id = (!reminder && srcSel) ? (soldi.budgets.find(x=>String(x.id)===srcSel)||{}).id||null : null;
+  const payload={ household_id:state.household.id, name, amount: reminder?null:amount,
+    is_reminder: reminder, budget_id, note: $('bill-note').value.trim()||null,
     freq_months: parseInt($('bill-freq').value,10),
     variable_amount: variable,
     category_id: $('bill-cat').value || null,
-    auto_debit: $('bill-paytype').value==='auto',
+    auto_debit: !reminder && $('bill-paytype').value==='auto',
     next_due:$('bill-due').value, active:true };
   let error;
   if(editingBill){ ({error}=await sb.from('recurring_bills').update(payload).eq('id', editingBill)); }
@@ -954,7 +1012,7 @@ $('bill-save').addEventListener('click', async ()=>{
   $('bill-modal').classList.add('hidden'); await loadSoldiAll(); renderBollette();
 });
 $('bill-delete').addEventListener('click', async ()=>{
-  if(editingBill){ await sb.from('recurring_bills').delete().eq('id', editingBill); }
+  if(editingBill){ if(!confirm('Eliminare questa scadenza?')) return; await sb.from('recurring_bills').delete().eq('id', editingBill); }
   $('bill-modal').classList.add('hidden'); await loadSoldiAll(); renderBollette();
 });
 
