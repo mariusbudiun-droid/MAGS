@@ -278,7 +278,12 @@ async function manageBusta(b, forced){
   const opt=scelta.trim();
 
   try{
-    if(opt==='1'){
+    if(opt==='1' && corrente && CONTI_PARTI_SEPARATE.includes(corrente.name)){
+      const amt=parseFloat((await numPrompt(`Quanti soldi sono arrivati su "${nome}"? (€)\nEs. un regalo o un versamento. Le quote mensili le mette lo Stipendio.`,'0')||'0').replace(',','.'));
+      if(!(amt>0)) return;
+      await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'entrata', amount:amt, to_budget:b.id, description:`Versamento ${nome}`, tx_date:new Date().toISOString().slice(0,10), member_id:state.me?state.me.id:null }));
+
+    } else if(opt==='1'){
       const amt=parseFloat((await numPrompt(`Quanto spostare dai soldi liberi di ${corrente?corrente.name:'conto'} dentro "${nome}"? (€)`,'0')||'0').replace(',','.'));
       if(!(amt>0)) return;
       await sb.from('budgets').update({ balance:bal+amt }).eq('id', b.id);
@@ -524,7 +529,7 @@ function renderConti(){
     const totale=(+a.balance||0)+inBuste;
     let dett;
     if(a.kind==='comune') dett=`liberi ${eur(a.balance)} · nelle buste ${eur(inBuste)}`;
-    else dett=[`liberi ${eur(a.balance)}`, ...buste.map(b=>`${bustaIcon(b)} ${bustaName(b)} ${eur(b.balance)}`)].join(' · ');
+    else dett=[...(CONTI_PARTI_SEPARATE.includes(a.name) && !(+a.balance)?[]:[`liberi ${eur(a.balance)}`]), ...buste.map(b=>`${bustaIcon(b)} ${bustaName(b)} ${eur(b.balance)}`)].join(' · ');
     const row=document.createElement('div'); row.className='acct';
     row.innerHTML=`<div class="ic">${a.icon||'🏦'}</div>
       <div style="min-width:0;"><div class="an">${a.name}</div><div class="ah2" style="white-space:normal;">${dett}</div></div>
@@ -1425,7 +1430,7 @@ function openContoDetail(a){
   const buste=busteDelConto(a);
   const totale=(+a.balance||0)+buste.reduce((s,b)=>s+(+b.balance||0),0);
   $('conto-title').textContent=`${a.icon||'🏦'} ${a.name}`;
-  const rows=[`<div class="cat"><div class="ci">💶</div><div><div class="cn">Liberi</div></div><div class="camt">${eur(a.balance)}</div></div>`];
+  const rows=(CONTI_PARTI_SEPARATE.includes(a.name) && !(+a.balance)) ? [] : [`<div class="cat"><div class="ci">💶</div><div><div class="cn">Liberi</div></div><div class="camt">${eur(a.balance)}</div></div>`];
   $('conto-body').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;">
       <span style="color:var(--ink-soft);font-size:13px;">Totale (come in banca)</span>
       <span style="font-family:var(--mono);font-size:22px;font-weight:800;">${eur(totale)}</span></div>`;
