@@ -284,6 +284,7 @@
           <div class="big" id="sol-total">€ 0</div>
           <div class="bsub"><span>Entrate mese <b id="sol-in">€ 0</b></span><span>Uscite <b id="sol-out">€ 0</b></span></div>
         </div>
+        <button class="btn-primary" id="sol-stipendio" style="margin-top:14px;">💶 È arrivato lo stipendio</button>
         <div class="sec-row"><h2>Spese per categoria</h2></div>
         <div class="card" id="sol-bycat" style="padding:6px 16px;"></div>
         <div class="sec-row"><h2>Conti</h2><button class="editbtn" id="sol-recalc">↻ Ricalcola</button></div>
@@ -658,6 +659,22 @@
       <button class="btn-primary" id="budget-save">Crea busta</button>
       <button class="btn-ghost" id="budget-cancel" style="margin-top:8px;">Annulla</button>
       <p class="auth-error hidden" id="budget-error"></p>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="stip-modal">
+    <div class="modal-card">
+      <h2 class="modal-title">💶 Stipendio</h2>
+      <label class="field-label">Quanto è arrivato €</label>
+      <input class="field" id="stip-amount" type="text" inputmode="decimal" placeholder="0,00">
+      <label class="field-label">Su quale conto</label>
+      <select class="field" id="stip-account"></select>
+      <label class="field-label">Ricarica buste (fino al pieno)</label>
+      <div class="card" id="stip-buste" style="padding:6px 14px;"></div>
+      <div class="card" id="stip-riepilogo" style="padding:12px 14px;margin-top:10px;font-size:14px;"></div>
+      <button class="btn-primary" id="stip-save">Conferma e ricarica</button>
+      <button class="btn-ghost" id="stip-cancel" style="margin-top:8px;">Annulla</button>
+      <p class="auth-error hidden" id="stip-error"></p>
     </div>
   </div>
 

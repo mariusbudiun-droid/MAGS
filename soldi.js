@@ -986,3 +986,88 @@ document.querySelectorAll('#soldi-subnav .s').forEach(s=>{
     const target=$(s.dataset.s); if(target) target.classList.add('on');
   });
 });
+
+// ============================================================
+// STIPENDIO: entra lo stipendio sul conto, poi ogni busta si
+// ricarica fino al suo importo pieno (l'avanzo lasciato resta).
+// ============================================================
+function stipNum(v){ const n=parseFloat(String(v||'').replace(',','.')); return isNaN(n)?0:n; }
+function stipRicaricaPiena(b){ return Math.max(0, Math.round(((+b.monthly_limit||0)-(+b.balance||0))*100)/100); }
+
+async function openStipendio(){
+  await loadSoldiAll();
+  if(!soldi.accounts.length){ alert('Nessun conto disponibile.'); return; }
+  const corrente=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
+  $('stip-account').innerHTML=soldi.accounts.map(a=>`<option value="${a.id}"${a.id===corrente.id?' selected':''}>${a.icon||'🏦'} ${a.name} (${eur(a.balance)})</option>`).join('');
+  $('stip-amount').value='';
+  const wrap=$('stip-buste'); wrap.innerHTML='';
+  if(!soldi.budgets.length) wrap.innerHTML='<div class="sol-empty">Nessuna busta.</div>';
+  soldi.budgets.forEach(b=>{
+    const c=catById(b.category_id);
+    const bal=+b.balance||0, limit=+b.monthly_limit||0;
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);';
+    row.innerHTML=`<div style="flex:1;min-width:0;"><div style="font-weight:700;">${c?.icon||'🧧'} ${c?c.name:'Busta'}</div>
+      <div style="font-size:12px;color:${bal<0?'#e23b5a':'var(--ink-soft)'};">dentro ${eur(bal)} di ${eur(limit)}${bal<0?' · sforata':''}</div></div>
+      <input class="field stip-fill" data-id="${b.id}" type="text" inputmode="decimal" value="${String(stipRicaricaPiena(b)).replace('.',',')}" style="width:96px;flex:none;text-align:right;padding:10px;">`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll('.stip-fill').forEach(i=>i.addEventListener('input', renderStipRiepilogo));
+  clearError('stip-error');
+  renderStipRiepilogo();
+  $('stip-modal').classList.remove('hidden');
+}
+
+function stipCalcolo(){
+  const stip=stipNum($('stip-amount').value);
+  const acc=soldi.accounts.find(a=>a.id===$('stip-account').value);
+  const ricariche=[...document.querySelectorAll('#stip-buste .stip-fill')].map(i=>({ id:i.dataset.id, amt:Math.round(stipNum(i.value)*100)/100 }));
+  const totRic=ricariche.reduce((s,r)=>s+Math.max(0,r.amt),0);
+  const dopo=(+acc?.balance||0)+stip-totRic;
+  return { stip, acc, ricariche, totRic, dopo };
+}
+
+function renderStipRiepilogo(){
+  const { stip, acc, totRic, dopo } = stipCalcolo();
+  $('stip-riepilogo').innerHTML=`
+    <div style="display:flex;justify-content:space-between;"><span>Sul conto ora</span><b>${eur(+acc?.balance||0)}</b></div>
+    <div style="display:flex;justify-content:space-between;"><span>+ Stipendio</span><b>${eur(stip)}</b></div>
+    <div style="display:flex;justify-content:space-between;"><span>− Ricarica buste</span><b>${eur(totRic)}</b></div>
+    <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);${dopo<0?'color:#e23b5a;':''}"><span>Restano liberi sul conto</span><b>${eur(dopo)}</b></div>`;
+}
+
+async function saveStipendio(){
+  clearError('stip-error');
+  const { stip, acc, ricariche, dopo } = stipCalcolo();
+  if(!(stip>0)){ showError('stip-error','Inserisci l\'importo dello stipendio.'); return; }
+  if(!acc){ showError('stip-error','Scegli il conto.'); return; }
+  if(ricariche.some(r=>r.amt<0)){ showError('stip-error','Le ricariche non possono essere negative.'); return; }
+  if(dopo<0 && !confirm(`Dopo le ricariche il conto andrebbe a ${eur(dopo)}. Continuare lo stesso?`)) return;
+  const btn=$('stip-save'); btn.disabled=true; btn.textContent='Salvataggio…';
+  const hid=state.household.id, today=new Date().toISOString().slice(0,10), me=state.me?state.me.id:null;
+  try{
+    // 1) lo stipendio entra sul conto
+    const { error: e1 } = await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'entrata', amount:stip, account_id:acc.id, description:'Stipendio', tx_date:today, member_id:me }));
+    if(e1) throw e1;
+    // 2) ricarica di ogni busta: spostamento dal conto alla busta
+    const rows=ricariche.filter(r=>r.amt>0).map(r=>{
+      const b=soldi.budgets.find(x=>x.id===r.id); const c=b?catById(b.category_id):null;
+      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:r.id, description:`Ricarica busta ${c?c.name:''}`.trim(), tx_date:today, member_id:me };
+    });
+    if(rows.length){ const { error: e2 } = await sbRetry(()=>sb.from('transactions').insert(rows)); if(e2) throw e2; }
+    // 3) saldi ricalcolati dai movimenti
+    await syncBalancesFromLedger();
+    $('stip-modal').classList.add('hidden');
+    await openSoldi();
+    if(typeof reloadBalances==='function') await reloadBalances();
+    alert(`✓ Stipendio registrato (${eur(stip)}). Buste ricaricate: ${rows.length}.`);
+  }catch(err){ showError('stip-error','Errore: '+(err.message||err)); }
+  btn.disabled=false; btn.textContent='Conferma e ricarica';
+}
+
+$('sol-stipendio').addEventListener('click', openStipendio);
+$('stip-amount').addEventListener('input', renderStipRiepilogo);
+$('stip-account').addEventListener('change', renderStipRiepilogo);
+$('stip-save').addEventListener('click', saveStipendio);
+$('stip-cancel').addEventListener('click', ()=>$('stip-modal').classList.add('hidden'));
+$('stip-modal').addEventListener('click', e=>{ if(e.target.id==='stip-modal') $('stip-modal').classList.add('hidden'); });
