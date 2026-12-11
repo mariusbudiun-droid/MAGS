@@ -1,7 +1,8 @@
 -- ============================================================
 -- MAGS — Notifiche del calendario
 --  · lavoro: 1h30 prima del check-in (voli e riserva in aeroporto, non la riserva a casa)
---  · eventi: la sera prima alle 20 e un'ora prima
+--  · eventi: alle 20 di 3 giorni prima, alle 20 della sera prima e un'ora prima
+--    (le attività ricorrenti come scuola, ginnastica, nuoto stanno negli Orari e non mandano avvisi)
 -- Gli orari in events.start_at sono "ora di casa" salvata come UTC: l'istante vero è
 --   (start_at at time zone 'UTC') at time zone 'Europe/Rome'.
 -- Richiede sql/2026-12-11_notifiche.sql (push_subscriptions, segreti, pg_net, pg_cron).
@@ -30,7 +31,7 @@ as $$
            coalesce(nullif(e.member_ids, '{}'), case when e.member_id is not null then array[e.member_id] end) as chi
       from mags_app.events e
      where e.start_at >= (now() at time zone 'Europe/Rome')::date - 1
-       and e.start_at <  (now() at time zone 'Europe/Rome')::date + 3
+       and e.start_at <  (now() at time zone 'Europe/Rome')::date + 5
   ), cand as (
     -- lavoro: 1h30 prima del check-in
     select ev.id, 'lavoro_90'::text as tipo, ev.household_id, ev.chi, ev.istante - interval '90 minutes' as quando,
@@ -53,6 +54,15 @@ as $$
            ((ev.locale::date - 1) + time '20:00') at time zone 'Europe/Rome',
            '📅 Domani: ' || ev.title,
            case when ev.all_day then 'Tutto il giorno' else to_char(ev.locale, 'HH24:MI') end
+             || coalesce(' · ' || nullif(ev.location, ''), '')
+      from ev
+     where ev.category <> 'lavoro'
+    union all
+    -- eventi: alle 20 di 3 giorni prima
+    select ev.id, 'tre_giorni', ev.household_id, ev.chi,
+           ((ev.locale::date - 3) + time '20:00') at time zone 'Europe/Rome',
+           '📅 Tra 3 giorni: ' || ev.title,
+           to_char(ev.locale, 'DD/MM') || case when ev.all_day then '' else ' alle ' || to_char(ev.locale, 'HH24:MI') end
              || coalesce(' · ' || nullif(ev.location, ''), '')
       from ev
      where ev.category <> 'lavoro'
