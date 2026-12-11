@@ -112,12 +112,17 @@ function thisMonthTx(){
 
 // ---------- PANORAMICA ----------
 function renderPanoramica(){
-  const inConti = soldi.accounts.reduce((s,a)=>s + (+a.balance||0), 0);
-  const inBuste = soldi.budgets.reduce((s,b)=>s + (+b.balance||0), 0);
-  const total = inConti + inBuste;
+  // risparmi = conti Risparmi e Bambini (liberi + accantonamenti): non sono buste
+  const isRisp = a => !!a && a.kind!=='comune' && CONTI_FUORI_DA_BUSTE.includes(a.name);
+  const inConti = soldi.accounts.filter(a=>!isRisp(a)).reduce((s,a)=>s + (+a.balance||0), 0);
+  const inBuste = soldi.budgets.filter(b=>!isRisp(contoDiBusta(b))).reduce((s,b)=>s + (+b.balance||0), 0);
+  const inRisp = soldi.accounts.filter(isRisp).reduce((s,a)=>s + (+a.balance||0), 0)
+               + soldi.budgets.filter(b=>isRisp(contoDiBusta(b))).reduce((s,b)=>s + (+b.balance||0), 0);
+  const total = inConti + inBuste + inRisp;
   $('sol-total').textContent = eur(total);
   if($('sol-free')) $('sol-free').textContent = eur(inConti);
   if($('sol-inbuste')) $('sol-inbuste').textContent = eur(inBuste);
+  if($('sol-risp')) $('sol-risp').textContent = eur(inRisp);
   const tm = thisMonthTx();
   const isCorrezione = t => (t.description||'').startsWith('Correzione saldo');
   const inc = tm.filter(t=>t.kind==='entrata' && !isCorrezione(t)).reduce((s,t)=>s+(+t.amount||0),0);

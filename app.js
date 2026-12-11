@@ -627,13 +627,17 @@ async function loadHomeExtras(){
     });
   }
 
-  // disponibile: soldi liberi sul conto + soldi già accantonati nelle buste
+  // disponibile: liberi sul conto + nelle buste; i risparmi (Risparmi, Bambini) a parte
   const [{ data: accs }, { data: buds }] = await Promise.all([
-    sb.from('accounts').select('balance').eq('household_id', state.household.id),
-    sb.from('budgets').select('balance').eq('household_id', state.household.id),
+    sb.from('accounts').select('id,name,kind,balance').eq('household_id', state.household.id),
+    sb.from('budgets').select('balance,account_id').eq('household_id', state.household.id),
   ]);
-  const conto = (accs||[]).reduce((s,a)=>s+(+a.balance||0),0);
-  const inBuste = (buds||[]).reduce((s,b)=>s+(+b.balance||0),0);
+  const RISP=['Risparmi','Bambini'];
+  const rispIds=new Set((accs||[]).filter(a=>a.kind!=='comune' && RISP.includes(a.name)).map(a=>a.id));
+  const conto = (accs||[]).filter(a=>!rispIds.has(a.id)).reduce((s,a)=>s+(+a.balance||0),0);
+  const inBuste = (buds||[]).filter(b=>!rispIds.has(b.account_id)).reduce((s,b)=>s+(+b.balance||0),0);
+  const risparmi = (accs||[]).filter(a=>rispIds.has(a.id)).reduce((s,a)=>s+(+a.balance||0),0)
+                 + (buds||[]).filter(b=>rispIds.has(b.account_id)).reduce((s,b)=>s+(+b.balance||0),0);
   const totale = conto + inBuste;
   const mw=$('home-money');
   if(mw){
@@ -645,7 +649,9 @@ async function loadHomeExtras(){
           <div class="hc-value" style="font-family:var(--mono);font-size:20px;font-weight:800;margin-top:3px;">${eur(inBuste)}</div></div>
       </div>
       <div class="hc-total"><span class="hc-label">Totale disponibile</span>
-        <span class="hc-value" style="font-family:var(--mono);font-size:20px;font-weight:800;">${eur(totale)}</span></div>`;
+        <span class="hc-value" style="font-family:var(--mono);font-size:20px;font-weight:800;">${eur(totale)}</span></div>
+      <div class="hc-total" style="border-top:none;padding-top:4px;margin-top:0;"><span class="hc-label">Risparmi (a parte)</span>
+        <span class="hc-value" style="font-family:var(--mono);font-size:15px;font-weight:700;">${eur(risparmi)}</span></div>`;
   }
 
   // oggi a tavola: pranzo + cena di oggi

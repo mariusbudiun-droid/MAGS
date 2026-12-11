@@ -29,4 +29,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta64 | 11/12/2026 | aebe7e7 | branch `backup-beta64` | Dispensa "A casa" (c è / sta finendo / finito → lista Spesa), busta Spesa sopra la lista, ingredienti dei piatti e "Aggiungi ingredienti della settimana" (richiede sql/2026-12-11_dispensa.sql) |
 | beta65 | 11/12/2026 | 15e562b | – | Menù: ingredienti ricavati dal nome del piatto se non è in archivio |
 | beta66 | 11/12/2026 | c60542a | branch `backup-beta66` | Cotolette comprate già pronte |
-| beta67 | 11/12/2026 | (questo) | – | Orari: notifiche disattivabili (🔔/🔕), periodi separati per anno; sql/2026-12-11_notifiche_orari.sql eseguito |
+| beta67 | 11/12/2026 | c47d022 | branch `backup-beta67` | Orari: notifiche disattivabili (🔔/🔕), periodi separati per anno; sql/2026-12-11_notifiche_orari.sql eseguito |
+| beta68 | 11/12/2026 | (questo) | – | Risparmi (Risparmi + Bambini) separati da "nelle buste" in Soldi e in Oggi |
