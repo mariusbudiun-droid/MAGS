@@ -19,4 +19,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta54 | 11/12/2026 | ce83ede | branch `backup-beta54` | Scadenze: gruppi settimana/mese/più avanti, pagamento con pulsanti, busta abituale, promemoria (richiede sql/2026-12-11_scadenze.sql) |
 | beta55 | 11/12/2026 | 706055d | branch `backup-beta55` | Scadenze: gruppo "Scadute da più di 30 giorni" per aggiornarle o eliminarle |
 | beta56 | 11/12/2026 | 3018c51 | branch `backup-beta56` | Movimenti: filtro per busta e detraibili (totale per anno), detraibile a mano |
-| beta57 | 11/12/2026 | (questo) | – | Apple Pay: /api/apple-pay + riquadro "Da classificare" (richiede sql/2026-12-11_applepay.sql con il codice segreto) |
+| beta57 | 11/12/2026 | 8c7848b | branch `backup-beta57` | Apple Pay: /api/apple-pay + riquadro "Da classificare" (richiede sql/2026-12-11_applepay.sql con il codice segreto) |
+| beta58 | 11/12/2026 | (questo) | – | Apple Pay: notifica con il risultato, negozi già visti messi da soli nella stessa busta (richiede sql/2026-12-11_applepay_auto.sql) |

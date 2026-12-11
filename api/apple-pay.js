@@ -35,8 +35,9 @@ export default async function handler(req, res) {
   const codice = String(body.codice || '').trim();
   const importo = parseImporto(body.importo);
   const negozio = String(body.negozio || '').trim().slice(0, 120);
-  if (!codice) return res.status(401).json({ error: 'Manca il codice' });
-  if (!importo) return res.status(400).json({ error: 'Importo non leggibile: ' + body.importo });
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  if (!codice) return res.status(200).send('⚠️ Spesa NON salvata in MAGS: manca il codice');
+  if (!importo) return res.status(200).send('⚠️ Spesa NON salvata in MAGS: importo non leggibile (' + String(body.importo).slice(0, 30) + ')');
 
   try {
     const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/applepay_add`, {
@@ -50,9 +51,19 @@ export default async function handler(req, res) {
       body: JSON.stringify({ p_secret: codice, p_amount: importo, p_merchant: negozio }),
     });
     const txt = await r.text();
-    if (!r.ok) return res.status(r.status === 400 ? 401 : 500).json({ error: 'Non salvata', dettaglio: txt.slice(0, 200) });
-    return res.status(200).json({ ok: true, messaggio: `Salvata: ${importo.toFixed(2).replace('.', ',')} € ${negozio}` });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    if (!r.ok) {
+      let motivo = txt;
+      try { motivo = JSON.parse(txt).message || txt; } catch (e) {}
+      return res.status(200).send('⚠️ Spesa NON salvata in MAGS: ' + String(motivo).slice(0, 120));
+    }
+    // la funzione restituisce il testo pronto per la notifica
+    let msg = txt;
+    try { msg = JSON.parse(txt); } catch (e) {}
+    if (typeof msg !== 'string' || !msg) msg = `🧾 ${importo.toFixed(2).replace('.', ',')} € ${negozio} — salvata in MAGS`;
+    return res.status(200).send(msg);
   } catch (err) {
-    return res.status(500).json({ error: 'Errore di rete', dettaglio: String(err).slice(0, 200) });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(200).send('⚠️ Spesa NON salvata in MAGS: errore di rete');
   }
 }

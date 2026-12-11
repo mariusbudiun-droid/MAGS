@@ -1506,6 +1506,7 @@ async function saveSpesa(){
       const [first,...rest]=rows;
       const upd={ ...first, da_classificare:false, account_id:first.account_id||null, from_budget:first.from_budget||null };
       delete upd.household_id; delete upd.member_id;
+      if(rest.length) upd.source='applepay_diviso'; // spesa divisa: il negozio non viene "imparato"
       const { error: ue } = await sbRetry(()=>sb.from('transactions').update(upd).eq('id', classifyingTx.id));
       if(ue) throw ue;
       if(rest.length){ const { error: ie } = await sbRetry(()=>sb.from('transactions').insert(rest)); if(ie) throw ie; }
