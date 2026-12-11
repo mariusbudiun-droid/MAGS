@@ -14,6 +14,6 @@ const MAGS_CONFIG = {
   // Colori di default proposti per i membri al primo setup
   MEMBER_COLORS: ['#5b6cff', '#ff5e9c', '#ffaa3c', '#22b8a6', '#9d7bff', '#ff7a4f'],
 
-  APP_VERSION: '1.2.0-beta64',
+  APP_VERSION: '1.2.0-beta65',
   VAPID_PUBLIC_KEY: 'BBTjnRMmGdig-5cKJnOeDwxRoi6nGBf1oyA29dlTnEmdZMNlRz3hwXTWFiy41zMQ7TmXWJ8TWFBA8FwtfN0prK0', // pubblica: serve per le notifiche
 };

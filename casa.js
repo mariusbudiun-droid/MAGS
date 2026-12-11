@@ -566,6 +566,36 @@ function renderMenu(){
   wrap.appendChild(gf);
 }
 
+// ingredienti ricavati dal nome del piatto (quando il piatto non è nell'archivio)
+const INGR_DAL_NOME = [
+  [/frittat|uov[ao]/, ['Uova']], [/piadin/, ['Piadine']], [/mozzarell/, ['Mozzarella']],
+  [/pomodorin/, ['Pomodorini']], [/pomodor(?!in)/, ['Pomodori']], [/zucchin/, ['Zucchine']],
+  [/peperon/, ['Peperoni']], [/melanzan/, ['Melanzane']], [/patat/, ['Patate']], [/zucca/, ['Zucca']],
+  [/carot/, ['Carote']], [/spinac/, ['Spinaci']], [/broccol/, ['Broccoli']], [/cavolfior/, ['Cavolfiore']],
+  [/funghi/, ['Funghi']], [/insalat(?!a di riso)/, ['Insalata']], [/cetriol/, ['Cetrioli']],
+  [/cotolett/, ['Fettine di pollo','Pangrattato','Uova']], [/pollo/, ['Pollo']], [/tacchin/, ['Tacchino']],
+  [/polpett/, ['Carne macinata','Uova','Pangrattato']], [/ragù|ragu/, ['Carne macinata','Passata di pomodoro']],
+  [/salmon/, ['Salmone affumicato']], [/tonno/, ['Tonno in scatola']], [/bastoncin/, ['Bastoncini di pesce']],
+  [/merluzz|orata|branzin|pesce(?! surg)/, ['Pesce']], [/prosciutt/, ['Prosciutto']], [/affettat/, ['Affettati']],
+  [/wurstel|hot ?dog/, ['Wurstel']], [/hamburger/, ['Hamburger']],
+  [/pasta|spaghett|penne|fusill|rigaton|farfall/, ['Pasta']], [/pastina/, ['Pastina']], [/riso|risott/, ['Riso']],
+  [/cous/, ['Cous cous']], [/gnocch/, ['Gnocchi']], [/tortellin/, ['Tortellini']], [/lasagn/, ['Sfoglie per lasagna','Besciamella']],
+  [/ceci/, ['Ceci']], [/lenticch/, ['Lenticchie']], [/fagiol/, ['Fagioli']], [/pisell/, ['Piselli']],
+  [/pesto/, ['Pesto']], [/panna/, ['Panna da cucina']], [/parmig|grana/, ['Parmigiano']], [/ricotta/, ['Ricotta']],
+  [/stracchin/, ['Stracchino']], [/brodo/, ['Brodo']], [/sugo|passata/, ['Passata di pomodoro']],
+];
+function ingredientiDalNome(dish){
+  const t=(dish||'').toLowerCase(); const out=[];
+  INGR_DAL_NOME.forEach(([re,lista])=>{ if(re.test(t)) lista.forEach(x=>{ if(!out.includes(x)) out.push(x); }); });
+  return out;
+}
+// ingredienti di un piatto: quelli salvati nell'archivio, altrimenti ricavati dal nome
+function ingredientiDi(dish){
+  const p=menuPiatti[(dish||'').trim().toLowerCase()];
+  if(p && p.ingredients && p.ingredients.length) return { lista:p.ingredients, dedotti:false };
+  return { lista:ingredientiDalNome(dish), dedotti:true };
+}
+
 // ingredienti dei piatti della settimana → lista Spesa (salta quelli già a casa o già in lista)
 async function ingredientiSettimana(){
   const lid=listaSpesaId(); if(!lid){ alert('Non trovo la lista Spesa.'); return; }
@@ -573,9 +603,9 @@ async function ingredientiSettimana(){
   const piatti=casaState.menu.filter(e=>e.entry_date>=menuWeekStart && e.entry_date<=menuAddDays(menuWeekStart,6) && e.entry_date>=oggi && e.dish);
   const senza=new Set(), ingr=new Map();
   piatti.forEach(e=>{
-    const p=menuPiatti[e.dish.trim().toLowerCase()];
-    if(!p || !p.ingredients || !p.ingredients.length){ senza.add(e.dish); return; }
-    p.ingredients.forEach(x=>{ const k=x.trim().toLowerCase(); if(k && !ingr.has(k)) ingr.set(k, x.trim()); });
+    const { lista } = ingredientiDi(e.dish);
+    if(!lista.length){ senza.add(e.dish); return; }
+    lista.forEach(x=>{ const k=x.trim().toLowerCase(); if(k && !ingr.has(k)) ingr.set(k, x.trim()); });
   });
   const [{ data: disp }, { data: gia }] = await Promise.all([
     sb.from('pantry_items').select('name,status').eq('household_id', state.household.id),
@@ -626,16 +656,15 @@ function renderMenuSugg(){
 $('mn-sugg').addEventListener('change', ()=>{
   const v=$('mn-sugg').value; if(v==='') return;
   $('mn-dish').value=menuFrequenti[+v];
-  const pd=menuPiatti[menuFrequenti[+v].trim().toLowerCase()];
-  $('mn-ingr').value = pd && pd.ingredients ? pd.ingredients.join(', ') : '';
+  $('mn-ingr').value = ingredientiDi(menuFrequenti[+v]).lista.join(', ');
   $('mn-save').click();
 });
 // salva gli ingredienti nel piatto (archivio)
 async function salvaIngredienti(dish){
   const lista=$('mn-ingr').value.split(',').map(x=>x.trim()).filter(Boolean);
   const k=dish.trim().toLowerCase(); const pd=menuPiatti[k];
-  const prima = pd && pd.ingredients ? pd.ingredients.join(',') : '';
-  if(lista.join(',')===prima) return;
+  const prima = ingredientiDi(dish).lista.join(',');
+  if(lista.join(',')===prima && (!pd || pd.ingredients.join(',')===prima)) return;
   if(pd) await sbRetry(()=>sb.from('dishes').update({ ingredients:lista }).eq('id', pd.id));
   else if(lista.length) await sbRetry(()=>sb.from('dishes').insert({ household_id:state.household.id, name:dish.trim(), ingredients:lista }));
 }
@@ -645,8 +674,7 @@ function openMenuModal(dateStr, meal){
   $('menu-modal-title').textContent = `${menuDayLabel(dateStr)} · ${menuMealLabel(meal)}`;
   $('mn-dish').value = e?.dish || '';
   $('mn-note').value = e?.variant_note || '';
-  const pd = e?.dish ? menuPiatti[e.dish.trim().toLowerCase()] : null;
-  $('mn-ingr').value = pd && pd.ingredients ? pd.ingredients.join(', ') : '';
+  $('mn-ingr').value = e?.dish ? ingredientiDi(e.dish).lista.join(', ') : '';
   $('mn-clear').style.display = e ? 'block' : 'none';
   clearError('mn-error');
   renderMenuSugg();
