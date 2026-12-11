@@ -23,6 +23,27 @@ const DEFAULT_CATEGORIES = [
 
 function eur(n){ return '€ ' + (Math.round((+n||0)*100)/100).toLocaleString('it-IT',{minimumFractionDigits:0,maximumFractionDigits:2}); }
 
+// riquadro "Da classificare" (spese Apple Pay arrivate dal Comando rapido)
+function renderDaClassificare(){
+  const lista=(soldi.transactions||[]).filter(t=>t.da_classificare);
+  ['sol-daclass','mov-daclass'].forEach(id=>{
+    const w=$(id); if(!w) return;
+    if(!lista.length){ w.style.display='none'; w.innerHTML=''; return; }
+    w.style.display='block';
+    w.innerHTML=`<div class="card" style="padding:12px 16px;margin:12px 0;border:2px solid var(--accent);">
+      <div style="font-weight:800;margin-bottom:6px;">🧾 Da classificare (${lista.length})</div></div>`;
+    const card=w.firstElementChild;
+    lista.forEach(t=>{
+      const d=new Date((t.tx_date||'')+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
+      const row=document.createElement('div'); row.className='tx'; row.style.cursor='pointer';
+      row.innerHTML=`<div><div class="ti">${t.merchant||t.description||'Apple Pay'}</div><div class="tm">${d} · tocca per scegliere la busta</div></div>
+        <div class="ta neg">−${eur(t.amount).replace('€ ','')}</div>`;
+      row.onclick=()=>openSpesa(t);
+      card.appendChild(row);
+    });
+  });
+}
+
 async function openSoldi(){
   await loadSoldiAll();
   // conti a parti separate con un saldo proprio rimasto (es. Bambini): riallinea dai movimenti
@@ -33,6 +54,7 @@ async function openSoldi(){
   renderMovimenti();
   renderBudget();
   renderBollette();
+  renderDaClassificare();
   renderObiettivi();
   renderConti();
   renderCategorie();
@@ -1434,10 +1456,19 @@ function setSplitMode(on){
   }
   if(on) renderSplitTot();
 }
-async function openSpesa(){
+let classifyingTx=null; // movimento "da classificare" che sto assegnando a una busta
+async function openSpesa(tx){
   await loadSoldiAll();
+  classifyingTx = (tx && tx.id) ? tx : null;
   spSel=null; $('qs-amount').value=''; $('qs-desc').value=''; $('qs-detraibile').checked=false;
   $('qs-date').value=new Date().toISOString().slice(0,10);
+  $('qs-title').textContent = classifyingTx ? '🧾 Classifica spesa' : '＋ Spesa';
+  $('qs-save').textContent = classifyingTx ? 'Salva nella busta' : 'Salva spesa';
+  if(classifyingTx){
+    $('qs-amount').value=String(classifyingTx.amount).replace('.',',');
+    $('qs-desc').value=classifyingTx.merchant||classifyingTx.description||'';
+    $('qs-date').value=classifyingTx.tx_date||$('qs-date').value;
+  }
   $('qs-split').innerHTML=''; setSplitMode(false);
   renderSpBuste(); clearError('qs-error');
   $('qspesa-modal').classList.remove('hidden');
@@ -1468,10 +1499,20 @@ async function saveSpesa(){
     if(!desc){ const b=soldi.budgets.find(x=>String(x.id)===String(p.sel)); r.description = b?`Spesa ${bustaName(b)}`:'Spesa'; }
     return r;
   });
-  const btn=$('qs-save'); btn.disabled=true; btn.textContent='Salvataggio…';
+  const btn=$('qs-save'); btn.disabled=true; const btnTxt=btn.textContent; btn.textContent='Salvataggio…';
   try{
-    const { error } = await sbRetry(()=>sb.from('transactions').insert(rows));
-    if(error) throw error;
+    if(classifyingTx){
+      // la prima parte aggiorna il movimento arrivato da Apple Pay, le altre si aggiungono
+      const [first,...rest]=rows;
+      const upd={ ...first, da_classificare:false, account_id:first.account_id||null, from_budget:first.from_budget||null };
+      delete upd.household_id; delete upd.member_id;
+      const { error: ue } = await sbRetry(()=>sb.from('transactions').update(upd).eq('id', classifyingTx.id));
+      if(ue) throw ue;
+      if(rest.length){ const { error: ie } = await sbRetry(()=>sb.from('transactions').insert(rest)); if(ie) throw ie; }
+    } else {
+      const { error } = await sbRetry(()=>sb.from('transactions').insert(rows));
+      if(error) throw error;
+    }
     await syncBalancesFromLedger();
     $('qspesa-modal').classList.add('hidden');
     await openSoldi();
@@ -1481,7 +1522,7 @@ async function saveSpesa(){
       .map(id=>soldi.budgets.find(b=>b.id===id)).filter(b=>b && (+b.balance||0)<0);
     for(const b of rosse) await offriCopertura(b);
   }catch(err){ showError('qs-error','Errore: '+(err.message||err)); }
-  btn.disabled=false; btn.textContent='Salva spesa';
+  btn.disabled=false; btn.textContent=btnTxt; classifyingTx=null;
 }
 // busta in rosso: coprire con i soldi liberi del conto o con i risparmi?
 function offriCopertura(b){
@@ -1509,7 +1550,7 @@ function offriCopertura(b){
     $('cover-modal').classList.remove('hidden');
   });
 }
-$('sol-spesa').addEventListener('click', openSpesa);
+$('sol-spesa').addEventListener('click', ()=>openSpesa(null));
 $('qs-save').addEventListener('click', saveSpesa);
 $('qs-cancel').addEventListener('click', ()=>$('qspesa-modal').classList.add('hidden'));
 $('qspesa-modal').addEventListener('click', e=>{ if(e.target.id==='qspesa-modal') $('qspesa-modal').classList.add('hidden'); });

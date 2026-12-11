@@ -289,6 +289,7 @@
           <div class="big" id="sol-total">€ 0</div>
           <div class="bsub"><span>Liberi sul conto <b id="sol-free">€ 0</b></span><span>Nelle buste <b id="sol-inbuste">€ 0</b></span></div>
         </div>
+        <div id="sol-daclass" style="display:none;"></div>
         <div style="display:flex;gap:10px;">
           <button class="btn-primary" id="sol-spesa" style="flex:2;margin-top:14px;">＋ Spesa</button>
           <button class="btn-ghost" id="sol-stipendio" style="flex:1;margin-top:14px;">💶 Stipendio</button>
@@ -304,6 +305,7 @@
 
       <div class="sub" id="sol-mov">
         <div class="sec-row"><h2>Movimenti</h2><button class="editbtn" id="sol-add-tx">+ Aggiungi</button></div>
+        <div id="mov-daclass" style="display:none;"></div>
         <select class="field" id="mov-filter" style="margin-bottom:10px;"></select>
         <div id="mov-total" style="font-size:13px;margin:0 4px 8px;display:none;"></div>
         <div class="card" id="sol-txlist" style="padding:6px 16px;"></div>
@@ -686,7 +688,7 @@
   <!-- Modal spesa veloce -->
   <div class="modal hidden" id="qspesa-modal">
     <div class="modal-card">
-      <h2 class="modal-title">＋ Spesa</h2>
+      <h2 class="modal-title" id="qs-title">＋ Spesa</h2>
       <label class="field-label">Quanto €</label>
       <input class="field" id="qs-amount" type="text" inputmode="decimal" placeholder="0,00">
       <label class="field-label">Da quale busta</label>

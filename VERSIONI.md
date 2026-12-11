@@ -18,4 +18,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta53 | 11/12/2026 | 9f931bd | branch `backup-beta53` | Bambini = solo Alice + Samuel, niente liberi in nessun caso |
 | beta54 | 11/12/2026 | ce83ede | branch `backup-beta54` | Scadenze: gruppi settimana/mese/più avanti, pagamento con pulsanti, busta abituale, promemoria (richiede sql/2026-12-11_scadenze.sql) |
 | beta55 | 11/12/2026 | 706055d | branch `backup-beta55` | Scadenze: gruppo "Scadute da più di 30 giorni" per aggiornarle o eliminarle |
-| beta56 | 11/12/2026 | (questo) | – | Movimenti: filtro per busta e detraibili (totale per anno), detraibile a mano |
+| beta56 | 11/12/2026 | 3018c51 | branch `backup-beta56` | Movimenti: filtro per busta e detraibili (totale per anno), detraibile a mano |
+| beta57 | 11/12/2026 | (questo) | – | Apple Pay: /api/apple-pay + riquadro "Da classificare" (richiede sql/2026-12-11_applepay.sql con il codice segreto) |
