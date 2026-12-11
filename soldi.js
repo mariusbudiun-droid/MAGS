@@ -44,16 +44,13 @@ async function loadSoldiAll(){
   }
   soldi.accounts = acc||[];
   // categorie — crea default se mancano
-  let { data: cats } = await sb.from('categories').select('*').eq('household_id', hid).order('sort_order');
-  if(!cats || cats.length===0){
-    const toIns = DEFAULT_CATEGORIES.map((c,i)=>({ household_id:hid, name:c.name, icon:c.icon, kind:'spesa', sort_order:i }));
-    ({ data: cats } = await sb.from('categories').insert(toIns).select());
-  }
+  // categorie: servono solo per i nomi delle buste vecchie (non se ne creano più)
+  const { data: cats } = await sb.from('categories').select('*').eq('household_id', hid).order('sort_order');
   soldi.categories = cats||[];
 
   const [{ data: tx }, { data: bud }, { data: bills }, { data: goals }] = await Promise.all([
     sb.from('transactions').select('*').eq('household_id', hid).order('tx_date',{ascending:false}).limit(500),
-    sb.from('budgets').select('*').eq('household_id', hid),
+    sb.from('budgets').select('*').eq('household_id', hid).order('sort_order'),
     sb.from('recurring_bills').select('*').eq('household_id', hid).eq('active',true).order('next_due'),
     sb.from('savings_goals').select('*').eq('household_id', hid).order('sort_order'),
   ]);
@@ -66,6 +63,11 @@ async function loadSoldiAll(){
 }
 
 function catById(id){ return soldi.categories.find(c=>c.id===id); }
+// BUSTE: nome, icona e colore propri (le vecchie buste ripiegano sulla categoria collegata)
+function bustaName(b){ if(!b) return 'Busta'; if(b.name) return b.name; const c=catById(b.category_id); return c?c.name:'Busta'; }
+function bustaIcon(b){ if(!b) return '🧧'; if(b.icon) return b.icon; const c=catById(b.category_id); return (c&&c.icon)||'🧧'; }
+function bustaColor(b){ const i=soldi.budgets.findIndex(x=>x.id===(b&&b.id)); return CAT_PALETTE[(i<0?0:i)%CAT_PALETTE.length]; }
+function isAccantonamento(b){ return !!b && b.kind==='accantonamento'; }
 function thisMonthTx(){
   const ym = new Date().toISOString().slice(0,7);
   return soldi.transactions.filter(t=> (t.tx_date||'').slice(0,7)===ym );
@@ -84,18 +86,18 @@ function renderPanoramica(){
   $('sol-in').textContent = eur(inc);
   $('sol-out').textContent = eur(out);
 
-  // spese per categoria (mese)
-  const wrap=$('sol-bycat'); wrap.innerHTML='';
-  const byCat={};
-  tm.filter(t=>t.kind==='uscita').forEach(t=>{ const k=t.category_id||'_'; byCat[k]=(byCat[k]||0)+(+t.amount||0); });
-  const entries=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  // spese del mese per busta
+  const wrap=$('sol-bycat'); if(!wrap) return; wrap.innerHTML='';
+  const byBud={};
+  tm.filter(t=>t.kind==='uscita' && !isCorrezione(t)).forEach(t=>{ const k=t.from_budget||'_'; byBud[k]=(byBud[k]||0)+(+t.amount||0); });
+  const entries=Object.entries(byBud).sort((a,b)=>b[1]-a[1]);
   if(entries.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna spesa questo mese.</div>'; return; }
-  entries.forEach(([cid,amt])=>{
-    const c=catById(cid);
-    const col=catColor(c);
+  entries.forEach(([bid,amt])=>{
+    const b=soldi.budgets.find(x=>String(x.id)===String(bid));
+    const col=b?bustaColor(b):'#7a85a8';
     const row=document.createElement('div'); row.className='cat';
-    row.innerHTML=`<div class="ci" style="background:color-mix(in srgb,${col} 18%,transparent)">${c?.icon||'💸'}</div>
-      <div><div class="cn">${c?c.name:'Senza categoria'}</div></div>
+    row.innerHTML=`<div class="ci" style="background:color-mix(in srgb,${col} 18%,transparent)">${b?bustaIcon(b):'🏦'}</div>
+      <div><div class="cn">${b?bustaName(b):'Dal conto (senza busta)'}</div></div>
       <div class="camt">${eur(amt)}</div>`;
     wrap.appendChild(row);
   });
@@ -122,7 +124,8 @@ function renderMovimenti(){
       const h=document.createElement('div'); h.className='mov-month'; h.textContent=movMonthLabel(mk);
       wrap.appendChild(h);
     }
-    const c=catById(t.category_id);
+    const bu=soldi.budgets.find(x=>x.id===(t.from_budget||t.to_budget));
+    const c=bu?{ name:bustaName(bu) }:null;
     const sign = t.kind==='entrata' ? 'pos' : (t.kind==='uscita'?'neg':'');
     const pref = t.kind==='entrata'?'+':(t.kind==='uscita'?'−':'');
     const d = new Date((t.tx_date||'')+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
@@ -148,36 +151,51 @@ function renderMovimenti(){
 function renderBudget(){
   const wrap=$('sol-budgetlist'); wrap.innerHTML='';
   if(soldi.budgets.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna busta. Tocca + Nuova per crearne una.</div>'; return; }
-  soldi.budgets.forEach(b=>{
-    const c=catById(b.category_id);
-    const col=catColor(c);
-    const bal=+b.balance||0;
-    const limit=+b.monthly_limit||0;
-    const usato=Math.max(0, limit-bal);
-    const pct=limit>0?Math.min(100,Math.round(usato/limit*100)):0;
-    const vuota=bal<=0;
-    const sforata=bal<0;
-    const item=document.createElement('div'); item.className='budget-item';
-    item.innerHTML=`<div class="bh"><span>${c?.icon||'🧧'} ${c?c.name:'?'}</span>
-      <span class="amt" style="${sforata?'color:#e23b5a':''}">${eur(bal)} <span style="color:var(--ink-soft);font-weight:600">disp.</span></span></div>
-      <div class="bar"><i style="width:${pct}%;background:${vuota?'#e23b5a':col}"></i></div>
-      <div class="bsub">${sforata?'⚠️ busta sforata · ':''}nella busta ${eur(bal)} di ${eur(limit)} · tocca per gestire</div>`;
-    item.style.cursor='pointer';
-    item.onclick=()=>openBustaDetail(b);
-    wrap.appendChild(item);
+  const gruppi=[
+    ['Del mese', soldi.budgets.filter(b=>!isAccantonamento(b))],
+    ['Accantonamenti', soldi.budgets.filter(isAccantonamento)],
+  ].filter(g=>g[1].length);
+  gruppi.forEach(([titolo,lista],gi)=>{
+    if(gruppi.length>1){
+      const h=document.createElement('div'); h.className='mov-month'; h.textContent=titolo;
+      if(gi>0) h.style.marginTop='14px';
+      wrap.appendChild(h);
+    }
+    lista.forEach(b=>{
+      const col=bustaColor(b);
+      const bal=+b.balance||0, limit=+b.monthly_limit||0;
+      const sforata=bal<0;
+      let pct, sub;
+      if(isAccantonamento(b)){
+        const tgt=+b.target_amount||0;
+        pct = tgt>0 ? Math.max(0,Math.min(100,Math.round(bal/tgt*100))) : 0;
+        sub = `+${eur(limit)} al mese`+(tgt>0?` · traguardo ${eur(tgt)}`:'');
+      } else {
+        const usato=Math.max(0, limit-bal);
+        pct = limit>0?Math.min(100,Math.round(usato/limit*100)):0;
+        sub = `${sforata?'⚠️ busta sforata · ':''}nella busta ${eur(bal)} di ${eur(limit)}`;
+      }
+      const item=document.createElement('div'); item.className='budget-item';
+      item.innerHTML=`<div class="bh"><span>${bustaIcon(b)} ${bustaName(b)}</span>
+        <span class="amt" style="${sforata?'color:#e23b5a':''}">${eur(bal)} <span style="color:var(--ink-soft);font-weight:600">${isAccantonamento(b)?'da parte':'disp.'}</span></span></div>
+        <div class="bar"><i style="width:${pct}%;background:${(!isAccantonamento(b)&&bal<=0)?'#e23b5a':col}"></i></div>
+        <div class="bsub">${sub} · tocca per gestire</div>`;
+      item.style.cursor='pointer';
+      item.onclick=()=>openBustaDetail(b);
+      wrap.appendChild(item);
+    });
   });
 }
 
 let currentBusta=null;
 function openBustaDetail(b){
   currentBusta=b;
-  const c=catById(b.category_id);
-  const col=catColor(c);
+  const col=bustaColor(b);
   const bal=+b.balance||0, limit=+b.monthly_limit||0;
   const usato=Math.max(0,limit-bal);
   const pct=limit>0?Math.min(100,Math.round(usato/limit*100)):0;
   const sforata=bal<0;
-  $('busta-title').textContent=`${c?.icon||'🧧'} ${c?c.name:'Busta'}`;
+  $('busta-title').textContent=`${bustaIcon(b)} ${bustaName(b)}`;
   $('busta-head').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:baseline;">
       <span style="font-family:var(--mono);font-size:22px;font-weight:800;${sforata?'color:#e23b5a':''}">${eur(bal)}</span>
@@ -211,7 +229,7 @@ $('busta-manage').addEventListener('click', ()=>{ $('busta-modal').classList.add
 async function manageBusta(b){
   const c=catById(b.category_id);
   const bal=+b.balance||0;
-  const nome=c?c.name:'?';
+  const nome=bustaName(b);
   const scelta = await numPrompt(
     `Busta "${nome}" — dentro ci sono ${eur(bal)} (budget ${eur(+b.monthly_limit||0)}).\n\n`+
     `Scrivi il NUMERO dell'azione:\n`+
@@ -277,7 +295,8 @@ async function manageBusta(b){
         await sb.from('accounts').update({ balance:(+risparmi.balance||0)+bal }).eq('id', risparmi.id);
         await sb.from('transactions').insert({ household_id:hid, kind:'giroconto', amount:bal, from_budget:b.id, to_account:risparmi.id, description:`Chiusura busta ${nome} → risparmi`, tx_date:new Date().toISOString().slice(0,10), member_id:state.me?state.me.id:null });
       }
-      // scollega eventuali liste spesa che usano questa categoria
+      // scollega eventuali liste spesa collegate a questa busta
+      await sb.from('shopping_lists').update({ budget_id:null }).eq('budget_id', b.id);
       if(c){ await sb.from('shopping_lists').update({ category_id:null }).eq('category_id', c.id); }
       // scollega le transazioni che referenziano questa busta (altrimenti la FK blocca la delete)
       await sb.from('transactions').update({ from_budget:null }).eq('from_budget', b.id);
@@ -408,7 +427,7 @@ async function payBill(b){
   // fonti: conti + buste
   const sources = [];
   soldi.accounts.forEach(a=> sources.push({ kind:'acc', id:a.id, label:`${a.icon||'🏦'} ${a.name} (${eur(+a.balance||0)})` }));
-  soldi.budgets.forEach(bu=>{ const c=catById(bu.category_id); sources.push({ kind:'bud', id:bu.id, label:`✉️ ${c?c.name:'Busta'} (${eur(+bu.balance||0)})` }); });
+  soldi.budgets.forEach(bu=>{ sources.push({ kind:'bud', id:bu.id, label:`✉️ ${bustaName(bu)} (${eur(+bu.balance||0)})` }); });
   if(!sources.length){ alert('Nessun conto disponibile.'); return; }
   const menu = sources.map((s,i)=>`${i+1}. ${s.label}`).join('\n');
   const pick = await numPrompt(`Pagare "${b.name}" — ${eur(amount)}\nDa dove prendo i soldi?\n\n${menu}\n\nScrivi il numero:`, '1');
@@ -565,7 +584,7 @@ async function recalcAllBalances(){
   const round=n=>Math.round(n*100)/100;
   let msg='Ricalcolo dai movimenti:\n\n';
   soldi.accounts.forEach(a=>{ msg+=`${a.icon||'🏦'} ${a.name}: ${eur(a.balance)} → ${eur(round(accSum[a.id]))}\n`; });
-  soldi.budgets.forEach(b=>{ const c=catById(b.category_id); msg+=`✉️ ${c?c.name:'Busta'}: ${eur(b.balance)} → ${eur(round(budSum[b.id]))}\n`; });
+  soldi.budgets.forEach(b=>{ msg+=`✉️ ${bustaName(b)}: ${eur(b.balance)} → ${eur(round(budSum[b.id]))}\n`; });
   msg+='\nApplico questi valori?';
   if(!confirm(msg)) return;
   try{
@@ -601,7 +620,10 @@ async function resetSoldi(){
       if(it.val>0){ await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'entrata', amount:it.val, account_id:it.acc.id, description:'Saldo iniziale', tx_date:today, member_id:state.me?state.me.id:null })); }
       else if(it.val<0){ await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'uscita', amount:Math.abs(it.val), account_id:it.acc.id, description:'Saldo iniziale', tx_date:today, member_id:state.me?state.me.id:null })); }
     }
-    // ricalcola tutto dai movimenti: conti = saldo iniziale, buste = 0
+    // imposta i saldi: conti = saldo iniziale, buste = 0
+    for(const it of iniziali){ await sbRetry(()=>sb.from('accounts').update({ balance:it.val }).eq('id', it.acc.id)); }
+    for(const b of soldi.budgets){ await sbRetry(()=>sb.from('budgets').update({ balance:0 }).eq('id', b.id)); }
+    await loadSoldiAll();
     await syncBalancesFromLedger();
     await loadSoldiAll();
     renderPanoramica(); renderConti(); renderBudget(); renderCategorie(); renderMovimenti();
@@ -644,7 +666,7 @@ async function exportBackup(){
 const _exportBtn=$('settings-export'); if(_exportBtn) _exportBtn.addEventListener('click', exportBackup);
 
 function renderCategorie(){
-  const wrap=$('sol-catlist'); wrap.innerHTML='';
+  const wrap=$('sol-catlist'); if(!wrap) return; wrap.innerHTML='';
   // speso del mese per categoria (solo uscite)
   const spesoCat={};
   thisMonthTx().filter(t=>t.kind==='uscita').forEach(t=>{ const k=t.category_id||'_'; spesoCat[k]=(spesoCat[k]||0)+(+t.amount||0); });
@@ -671,7 +693,7 @@ let editingTx=null;
 // opzioni "da/a" per sposta: tutti i conti + tutte le buste
 function moveOptions(){
   const accs = soldi.accounts.map(a=>`<option value="acc:${a.id}">${a.icon||'🏦'} ${a.name}</option>`);
-  const buds = soldi.budgets.map(b=>{ const c=catById(b.category_id); return `<option value="bud:${b.id}">🧧 Busta ${c?c.name:'?'}</option>`; });
+  const buds = soldi.budgets.map(b=>`<option value="bud:${b.id}">${bustaIcon(b)} Busta ${bustaName(b)}</option>`);
   return [...accs, ...buds].join('');
 }
 function openTxModal(tx){
@@ -680,7 +702,7 @@ function openTxModal(tx){
   let kind = tx ? (tx.kind==='giroconto'?'sposta':tx.kind) : 'uscita';
   $('tx-cat').innerHTML = soldi.categories.map(c=>`<option value="${c.id}">${c.icon||''} ${c.name}</option>`).join('');
   const accOpts = soldi.accounts.map(a=>`<option value="acc:${a.id}">${a.icon||'🏦'} ${a.name}</option>`).join('');
-  const budOpts = soldi.budgets.map(b=>{ const c=catById(b.category_id); return `<option value="bud:${b.id}">🧧 Busta ${c?c.name:'?'}</option>`; }).join('');
+  const budOpts = soldi.budgets.map(b=>`<option value="bud:${b.id}">${bustaIcon(b)} Busta ${bustaName(b)}</option>`).join('');
   $('tx-account').innerHTML = accOpts + budOpts;
   $('tx-from').innerHTML = moveOptions();
   $('tx-to').innerHTML = moveOptions();
@@ -719,7 +741,7 @@ function setTxKind(k){
   document.querySelectorAll('#tx-kind .seg-opt').forEach(b=>b.classList.toggle('on', b.dataset.k===k));
   $('tx-modal').dataset.kind = k;
   const isSposta = k==='sposta';
-  $('tx-cat-wrap').style.display = (k==='uscita') ? 'block' : 'none';
+  $('tx-cat-wrap').style.display = 'none'; // categorie non più usate: conta la busta
   $('tx-account-wrap').style.display = isSposta ? 'none' : 'block';
   $('tx-move-wrap').style.display = isSposta ? 'block' : 'none';
 }
@@ -800,7 +822,8 @@ $('tx-save').addEventListener('click', async ()=>{
       const selId = sel.split(':')[1]||null;
       const payload={
         household_id:hid, account_id: isBud ? null : selId,
-        category_id: kind==='uscita' ? ($('tx-cat').value||null) : null,
+        // categoria non più usata: se modifico un movimento vecchio la lascio com'era
+        category_id: (editingTx && kind==='uscita') ? ((soldi.transactions.find(t=>t.id===editingTx)||{}).category_id||null) : null,
         member_id: state.me?state.me.id:null, kind, amount,
         description:$('tx-desc').value.trim()||null, tx_date:$('tx-date').value,
       };
@@ -913,7 +936,7 @@ $('goal-delete').addEventListener('click', async ()=>{
 // ============================================================
 // MODAL CATEGORIA
 // ============================================================
-$('sol-add-cat').addEventListener('click', ()=>{
+const _addCatBtn=$('sol-add-cat'); if(_addCatBtn) _addCatBtn.addEventListener('click', ()=>{
   $('cat-name').value=''; $('cat-icon').value=''; $('cat-delete').style.display='none';
   clearError('cat-error'); $('cat-modal').classList.remove('hidden');
 });
@@ -946,43 +969,50 @@ $('sol-add-budget').addEventListener('click', ()=>{
 });
 $('budget-cancel').addEventListener('click', ()=>$('budget-modal').classList.add('hidden'));
 $('budget-modal').addEventListener('click', e=>{ if(e.target.id==='budget-modal') $('budget-modal').classList.add('hidden'); });
+function budgetKindUI(){
+  const acc=$('budget-kind').value==='accantonamento';
+  $('budget-limit-label').textContent = acc ? 'Quota da mettere ogni mese €' : 'Importo pieno della busta €';
+  $('budget-target-wrap').style.display = acc ? 'block' : 'none';
+  $('budget-fill-label').textContent = acc ? 'Metti subito la prima quota dal conto' : 'Riempi subito dal conto';
+}
+$('budget-kind').addEventListener('change', budgetKindUI);
+$('sol-add-budget').addEventListener('click', ()=>{ $('budget-kind').value='mensile'; $('budget-target').value=''; $('budget-fill').checked=true; budgetKindUI(); });
+
 $('budget-save').addEventListener('click', async ()=>{
   clearError('budget-error');
   const name=$('budget-name').value.trim();
   const limit=parseFloat(($('budget-limit').value||'').replace(',','.'));
+  const kind=$('budget-kind').value==='accantonamento'?'accantonamento':'mensile';
+  const tgtRaw=parseFloat(($('budget-target').value||'').replace(',','.'));
+  const target=(kind==='accantonamento' && tgtRaw>0)?tgtRaw:null;
+  const fill=$('budget-fill').checked;
   if(!name){ showError('budget-error','Dai un nome alla busta.'); return; }
-  if(!(limit>0)){ showError('budget-error','Inserisci quanto metterci dentro.'); return; }
+  if(!(limit>0)){ showError('budget-error','Inserisci l\'importo.'); return; }
+  if(soldi.budgets.some(b=>bustaName(b).toLowerCase()===name.toLowerCase())){ showError('budget-error','Esiste già una busta con questo nome.'); return; }
   const hid=state.household.id;
   const corrente=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
-
+  const btn=$('budget-save'); btn.disabled=true;
   try{
-    // crea (o riusa) la categoria con lo stesso nome
-    let cat = soldi.categories.find(c=>c.name.toLowerCase()===name.toLowerCase());
-    if(!cat){
-      const { data: newCat, error: ce } = await sb.from('categories').insert({
-        household_id:hid, name, icon:budgetEmoji, kind:'spesa'
-      }).select().single();
-      if(ce) throw ce;
-      cat=newCat;
-    }
-    // crea la busta (budget) e riempila dal conto comune
+    const sortMax=soldi.budgets.reduce((m,b)=>Math.max(m,+b.sort_order||0),0);
     const { data: bud, error: be } = await sb.from('budgets').insert({
-      household_id:hid, category_id:cat.id, monthly_limit:limit, balance:limit
+      household_id:hid, name, icon:budgetEmoji, kind, monthly_limit:limit, target_amount:target, balance:0, sort_order:sortMax+1
     }).select().single();
     if(be) throw be;
-    if(corrente){
-      await sb.from('accounts').update({ balance:(+corrente.balance||0)-limit }).eq('id', corrente.id);
-      await sb.from('transactions').insert({
+    if(fill && corrente){
+      const { error: te } = await sbRetry(()=>sb.from('transactions').insert({
         household_id:hid, kind:'giroconto', amount:limit,
         from_account:corrente.id, to_budget:bud.id,
         description:`Busta ${name}`, tx_date:new Date().toISOString().slice(0,10),
         member_id: state.me?state.me.id:null
-      });
+      }));
+      if(te) throw te;
     }
     $('budget-modal').classList.add('hidden');
+    await loadSoldiAll();
     await syncBalancesFromLedger();
-    await loadSoldiAll(); renderBudget(); renderConti(); renderPanoramica(); renderCategorie();
+    await loadSoldiAll(); renderBudget(); renderConti(); renderPanoramica();
   }catch(err){ showError('budget-error','Errore: '+(err.message||err)); }
+  btn.disabled=false;
 });
 
 // ---- navigazione sottosezioni Soldi ----
@@ -1000,7 +1030,11 @@ document.querySelectorAll('#soldi-subnav .s').forEach(s=>{
 // ricarica fino al suo importo pieno (l'avanzo lasciato resta).
 // ============================================================
 function stipNum(v){ const n=parseFloat(String(v||'').replace(',','.')); return isNaN(n)?0:n; }
-function stipRicaricaPiena(b){ return Math.max(0, Math.round(((+b.monthly_limit||0)-(+b.balance||0))*100)/100); }
+function stipRicaricaPiena(b){
+  // accantonamenti: ogni mese la quota fissa (accumulano); buste del mese: fino al pieno
+  if(isAccantonamento(b)) return Math.max(0, +b.monthly_limit||0);
+  return Math.max(0, Math.round(((+b.monthly_limit||0)-(+b.balance||0))*100)/100);
+}
 
 async function openStipendio(){
   await loadSoldiAll();
@@ -1011,12 +1045,11 @@ async function openStipendio(){
   const wrap=$('stip-buste'); wrap.innerHTML='';
   if(!soldi.budgets.length) wrap.innerHTML='<div class="sol-empty">Nessuna busta.</div>';
   soldi.budgets.forEach(b=>{
-    const c=catById(b.category_id);
     const bal=+b.balance||0, limit=+b.monthly_limit||0;
     const row=document.createElement('div');
     row.style.cssText='display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);';
-    row.innerHTML=`<div style="flex:1;min-width:0;"><div style="font-weight:700;">${c?.icon||'🧧'} ${c?c.name:'Busta'}</div>
-      <div style="font-size:12px;color:${bal<0?'#e23b5a':'var(--ink-soft)'};">dentro ${eur(bal)} di ${eur(limit)}${bal<0?' · sforata':''}</div></div>
+    row.innerHTML=`<div style="flex:1;min-width:0;"><div style="font-weight:700;">${bustaIcon(b)} ${bustaName(b)}</div>
+      <div style="font-size:12px;color:${bal<0?'#e23b5a':'var(--ink-soft)'};">${isAccantonamento(b)?`da parte ${eur(bal)} · quota ${eur(limit)}`:`dentro ${eur(bal)} di ${eur(limit)}${bal<0?' · sforata':''}`}</div></div>
       <input class="field stip-fill" data-id="${b.id}" type="text" inputmode="decimal" value="${String(stipRicaricaPiena(b)).replace('.',',')}" style="width:96px;flex:none;text-align:right;padding:10px;">`;
     wrap.appendChild(row);
   });
@@ -1059,8 +1092,8 @@ async function saveStipendio(){
     if(e1) throw e1;
     // 2) ricarica di ogni busta: spostamento dal conto alla busta
     const rows=ricariche.filter(r=>r.amt>0).map(r=>{
-      const b=soldi.budgets.find(x=>x.id===r.id); const c=b?catById(b.category_id):null;
-      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:r.id, description:`Ricarica busta ${c?c.name:''}`.trim(), tx_date:today, member_id:me };
+      const b=soldi.budgets.find(x=>String(x.id)===String(r.id));
+      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:b?b.id:r.id, description:`Ricarica busta ${bustaName(b)}`, tx_date:today, member_id:me };
     });
     if(rows.length){ const { error: e2 } = await sbRetry(()=>sb.from('transactions').insert(rows)); if(e2) throw e2; }
     // 3) saldi ricalcolati dai movimenti

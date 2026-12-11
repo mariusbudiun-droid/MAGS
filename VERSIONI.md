@@ -1,0 +1,12 @@
+# MAGS – versioni e punti di ritorno
+
+Per tornare a una versione: chiedere a Claude "torna alla betaNN".
+I branch `backup-…` su GitHub sono copie congelate del codice di quella versione.
+
+| Versione | Data | Commit | Backup | Cosa cambia |
+|---|---|---|---|---|
+| beta43 | 04/09/2026 | 53fd5d6 | branch `backup-beta43` | versione di partenza |
+| beta44 | 11/12/2026 | ea72fc8 | – | bollette pagate dal conto scalano il conto; ricalcolo legge tutti i movimenti |
+| beta45 | 11/12/2026 | c06cf6b | – | pulsante Stipendio con ricarica buste |
+| beta46 | 11/12/2026 | 6e66213 | branch `backup-beta46` | protezione: mai saldi azzerati se non trova movimenti |
+| beta47 | 11/12/2026 | (questo) | – | buste senza categorie (richiede sql/2026-12-11_buste.sql) |

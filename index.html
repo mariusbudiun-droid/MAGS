@@ -285,14 +285,12 @@
           <div class="bsub"><span>Entrate mese <b id="sol-in">€ 0</b></span><span>Uscite <b id="sol-out">€ 0</b></span></div>
         </div>
         <button class="btn-primary" id="sol-stipendio" style="margin-top:14px;">💶 È arrivato lo stipendio</button>
-        <div class="sec-row"><h2>Spese per categoria</h2></div>
+        <div class="sec-row"><h2>Spese del mese per busta</h2></div>
         <div class="card" id="sol-bycat" style="padding:6px 16px;"></div>
         <div class="sec-row"><h2>Conti</h2><button class="editbtn" id="sol-recalc">↻ Ricalcola</button></div>
         <div class="card" id="sol-accountlist" style="padding:6px 16px;"></div>
         <div class="sec-row"><h2>Buste</h2><button class="editbtn" id="sol-add-budget">+ Nuova</button></div>
         <div class="card" id="sol-budgetlist" style="padding:16px;"></div>
-        <div class="sec-row"><h2>Categorie</h2><button class="editbtn" id="sol-add-cat">+ Aggiungi</button></div>
-        <div class="card" id="sol-catlist" style="padding:6px 16px;"></div>
         <button class="btn-ghost" id="sol-allinea" style="margin-top:18px;">✓ Allinea saldi ai movimenti</button>
         <button class="btn-ghost" id="sol-reset" style="margin-top:8px;color:#e23b5a;border-color:#e23b5a;">⚠︎ Azzera e riparti</button>
       </div>
@@ -485,8 +483,8 @@
   <div class="modal hidden" id="listcfg-modal">
     <div class="modal-card">
       <h2 class="modal-title">Impostazioni lista</h2>
-      <label class="field-label">Busta collegata (🧧 = ha già i soldi)</label>
-      <select class="field" id="lc-category"></select>
+      <label class="field-label">Busta collegata</label>
+      <select class="field" id="lc-budget"></select>
       <div id="lc-account-wrap">
         <label class="field-label">Conto da cui esce la spesa</label>
         <select class="field" id="lc-account"></select>
@@ -577,8 +575,7 @@
       <label class="field-label">Importo € (se fisso; lascia vuoto se variabile)</label>
       <input class="field" id="bill-amount" type="text" inputmode="decimal" placeholder="variabile">
       <label class="checkbox-row"><input type="checkbox" id="bill-variable"> Importo variabile (lo chiede a ogni pagamento)</label>
-      <label class="field-label">Categoria (dove finisce quando pagata)</label>
-      <select class="field" id="bill-cat"></select>
+      <div style="display:none;"><select class="field" id="bill-cat"></select></div>
       <label class="field-label">Ogni quanto</label>
       <select class="field" id="bill-freq">
         <option value="1">Ogni mese</option>
@@ -654,8 +651,18 @@
       <input class="field" id="budget-name" placeholder="Es. Spesa, Bollette, Benzina">
       <label class="field-label">Emoji</label>
       <div class="emojipick" id="budget-emoji"></div>
-      <label class="field-label">Quanto metterci dentro €</label>
+      <label class="field-label">Tipo</label>
+      <select class="field" id="budget-kind">
+        <option value="mensile">Del mese (si ricarica fino al pieno)</option>
+        <option value="accantonamento">Accantonamento (quota fissa, accumula)</option>
+      </select>
+      <label class="field-label" id="budget-limit-label">Importo pieno della busta €</label>
       <input class="field" id="budget-limit" type="text" inputmode="decimal" placeholder="0,00">
+      <div id="budget-target-wrap" style="display:none;">
+        <label class="field-label">Traguardo € (facoltativo)</label>
+        <input class="field" id="budget-target" type="text" inputmode="decimal" placeholder="es. 3000">
+      </div>
+      <label class="checkbox-row"><input type="checkbox" id="budget-fill" checked> <span id="budget-fill-label">Riempi subito dal conto</span></label>
       <button class="btn-primary" id="budget-save">Crea busta</button>
       <button class="btn-ghost" id="budget-cancel" style="margin-top:8px;">Annulla</button>
       <p class="auth-error hidden" id="budget-error"></p>

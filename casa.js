@@ -166,62 +166,43 @@ const _delListBtn=$('spesa-dellist'); if(_delListBtn) _delListBtn.addEventListen
 async function openListConfig(){
   if(!casaState.currentList){ return; }
   const list = casaState.lists.find(l=>l.id===casaState.currentList);
-  const [{ data: cats }, { data: accs }, { data: buds }] = await Promise.all([
-    sb.from('categories').select('*').eq('household_id', state.household.id).order('name'),
+  const [{ data: buds }, { data: accs }, { data: cats }] = await Promise.all([
+    sb.from('budgets').select('id,name,icon,category_id,sort_order').eq('household_id', state.household.id).order('sort_order'),
     sb.from('accounts').select('*').eq('household_id', state.household.id).order('name'),
-    sb.from('budgets').select('category_id').eq('household_id', state.household.id),
+    sb.from('categories').select('id,name,icon').eq('household_id', state.household.id),
   ]);
-  const budgetCats = new Set((buds||[]).map(b=>b.category_id));
-  listCfgBudgetCats = budgetCats; // memorizzo per il toggle
-  const catSel=$('lc-category');
-  catSel.innerHTML = `<option value="">— nessuna —</option>` +
-    (cats||[]).map(c=>`<option value="${c.id}"${list.category_id===c.id?' selected':''}>${budgetCats.has(c.id)?'🧧 ':''}${c.icon?c.icon+' ':''}${c.name}</option>`).join('') +
-    `<option value="__new__">+ Nuova categoria…</option>`;
-  const accSel=$('lc-account');
-  accSel.innerHTML = (accs||[]).map(a=>`<option value="${a.id}"${list.account_id===a.id?' selected':''}>${a.name}</option>`).join('');
+  const nomeBusta = b => { if(b.name) return (b.icon?b.icon+' ':'')+b.name; const c=(cats||[]).find(x=>x.id===b.category_id); return c?((c.icon?c.icon+' ':'')+c.name):'Busta'; };
+  // busta collegata: quella nuova (budget_id) o, per le liste vecchie, quella della stessa categoria
+  const sel = list.budget_id || ((buds||[]).find(b=>list.category_id && b.category_id===list.category_id)||{}).id || '';
+  $('lc-budget').innerHTML = `<option value="">— nessuna busta —</option>` +
+    (buds||[]).map(b=>`<option value="${b.id}"${String(b.id)===String(sel)?' selected':''}>${nomeBusta(b)}</option>`).join('');
+  $('lc-account').innerHTML = (accs||[]).map(a=>`<option value="${a.id}"${list.account_id===a.id?' selected':''}>${a.name}</option>`).join('');
   toggleListConfigConto();
   clearError('lc-error');
   $('listcfg-modal').classList.remove('hidden');
 }
-let listCfgBudgetCats = new Set();
-// mostra il campo conto solo se la categoria scelta NON ha una busta
+// mostra il campo conto solo se non c'è una busta
 function toggleListConfigConto(){
-  const cat=$('lc-category').value;
-  const hasBudget = cat && listCfgBudgetCats.has(cat);
   const accWrap=$('lc-account-wrap');
-  if(accWrap) accWrap.style.display = hasBudget ? 'none' : 'block';
+  if(accWrap) accWrap.style.display = $('lc-budget').value ? 'none' : 'block';
 }
 $('lista-config').addEventListener('click', openListConfig);
 $('lc-cancel').addEventListener('click', ()=>$('listcfg-modal').classList.add('hidden'));
 $('listcfg-modal').addEventListener('click', e=>{ if(e.target.id==='listcfg-modal') $('listcfg-modal').classList.add('hidden'); });
-
-// creazione categoria al volo + toggle conto
-$('lc-category').addEventListener('change', async (e)=>{
-  if(e.target.value!=='__new__'){ toggleListConfigConto(); return; }
-  const name=prompt('Nome della nuova categoria di spesa:');
-  if(!name){ e.target.value=''; return; }
-  const { data } = await sb.from('categories').insert({
-    household_id:state.household.id, name:name.trim(), kind:'uscita', icon:'🛒'
-  }).select().single();
-  if(data){
-    const opt=document.createElement('option');
-    opt.value=data.id; opt.textContent='🛒 '+data.name; opt.selected=true;
-    e.target.insertBefore(opt, e.target.querySelector('option[value="__new__"]'));
-  } else { e.target.value=''; }
-});
+$('lc-budget').addEventListener('change', toggleListConfigConto);
 
 $('lc-save').addEventListener('click', async ()=>{
-  const cat=$('lc-category').value;
+  const bud=$('lc-budget').value;
   const acc=$('lc-account').value;
   const patch = {
-    category_id: (cat && cat!=='__new__') ? cat : null,
+    budget_id: bud || null,
     account_id: acc || null,
   };
   const { error } = await sb.from('shopping_lists').update(patch).eq('id', casaState.currentList);
   if(error){ showError('lc-error','Errore: '+error.message); return; }
   // aggiorna in memoria
   const list = casaState.lists.find(l=>l.id===casaState.currentList);
-  if(list){ list.category_id=patch.category_id; list.account_id=patch.account_id; }
+  if(list){ list.budget_id=patch.budget_id; list.account_id=patch.account_id; }
   $('listcfg-modal').classList.add('hidden');
 });
 
@@ -242,14 +223,17 @@ $('sf-save').addEventListener('click', async ()=>{
   if(isNaN(amount) || amount<=0){ showError('sf-error','Inserisci un importo valido.'); return; }
   const list = casaState.lists.find(l=>l.id===casaState.currentList);
 
-  if(!list.category_id && !list.account_id){
+  if(!list.budget_id && !list.category_id && !list.account_id){
     showError('sf-error','Collega prima una busta o un conto con ⚙︎');
     return;
   }
 
-  // c'è una busta su questa categoria?
+  // busta collegata: diretta (budget_id) o, per le liste vecchie, tramite la categoria
   let bud=null;
-  if(list.category_id){
+  if(list.budget_id){
+    const { data } = await sb.from('budgets').select('*').eq('id', list.budget_id).maybeSingle();
+    bud=data;
+  } else if(list.category_id){
     const { data } = await sb.from('budgets').select('*')
       .eq('household_id', state.household.id).eq('category_id', list.category_id).maybeSingle();
     bud=data;
