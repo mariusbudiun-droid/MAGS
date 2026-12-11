@@ -649,7 +649,7 @@ async function loadHomeExtras(){
   }
 
   // oggi a tavola: pranzo + cena di oggi
-  const oggiStr = new Date().toISOString().slice(0,10);
+  const _n=new Date(); const oggiStr = `${_n.getFullYear()}-${String(_n.getMonth()+1).padStart(2,'0')}-${String(_n.getDate()).padStart(2,'0')}`;
   const { data: meals } = await sb.from('menu_entries').select('meal,dish')
     .eq('household_id', state.household.id).eq('entry_date', oggiStr);
   const mealW=$('home-meals');

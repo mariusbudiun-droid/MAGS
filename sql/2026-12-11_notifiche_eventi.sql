@@ -58,6 +58,18 @@ as $$
       from ev
      where ev.category <> 'lavoro'
     union all
+    -- volo domani: promemoria del pranzo al sacco alle 20 della sera prima (solo a chi vola)
+    select ev.id, 'sacco', ev.household_id, ev.chi,
+           ((ev.locale::date - 1) + time '20:00') at time zone 'Europe/Rome',
+           '🥪 Domani voli: prepara il pranzo al sacco',
+           'Check-in ' || to_char(ev.locale, 'HH24:MI') || '. Idea: ' ||
+           (array['wrap di pollo e insalata','insalata di riso','cous cous con verdure','panino integrale con tacchino e pomodoro',
+                  'frittata di zucchine','pasta fredda con pomodorini e mozzarella','piadina con bresaola e rucola',
+                  'riso basmati con pollo al curry','yogurt greco, frutta e frutta secca'])
+             [1 + (extract(doy from ev.locale)::int % 9)]
+      from ev
+     where ev.category = 'lavoro' and not ev.all_day and ev.duty_type in ('early', 'late')
+    union all
     -- eventi: alle 20 di 3 giorni prima
     select ev.id, 'tre_giorni', ev.household_id, ev.chi,
            ((ev.locale::date - 3) + time '20:00') at time zone 'Europe/Rome',

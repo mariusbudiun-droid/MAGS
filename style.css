@@ -601,3 +601,13 @@ input[type="date"], input[type="time"]{max-width:100%;width:100%;min-width:0;box
 .mg-chips .daychip.grp b{width:11px;height:11px;font-size:6.5px;}
 .mg-chips .daychip.fam svg{width:14px;height:10px;}
 .mg-chips{gap:1px 2px;}
+
+/* ===== Menù settimanale ===== */
+.menu-nav{display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px;}
+.menu-week{font-weight:800;font-family:var(--mono);font-size:14px;}
+.menu-volo{font-size:11px;font-weight:800;margin-left:6px;}
+.menu-day.today .dh{color:var(--accent);}
+.menu-warn{margin-top:4px;font-size:11.5px;font-weight:700;color:#c26a00;}
+#mn-sugg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;}
+.mn-sugg-t{width:100%;font-size:10.5px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.06em;font-weight:700;}
+.mn-chip{border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:14px;padding:6px 10px;font-size:12.5px;text-align:left;cursor:pointer;}

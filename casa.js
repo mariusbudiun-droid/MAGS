@@ -341,51 +341,90 @@ async function fileToB64Spesa(file){
 
 // ---- menù settimanale ----
 const MEALS = [['pranzo','Pranzo'],['cena','Cena']];
+let menuWeekStart = null;      // lunedì della settimana mostrata
+let menuFrequenti = [];        // piatti più fatti (dallo storico)
+let menuVoli = {};             // { 'YYYY-MM-DD': [member,...] } chi vola quel giorno
 
-// quanti giorni mostrare di default (da oggi). Aumenta con "+ Aggiungi giorno".
-let menuDaysCount = 3;
-let menuShowPast = false;
+// cibi che gonfiano: lista modificabile (salvata su questo telefono)
+const GONFIA_DEFAULT = ['fagioli','ceci','lenticchie','piselli','fave','legumi','cavolo','cavolfiore','cavoletti','broccoli','verza','cipolla','cipolle','aglio','peperoni','porri','carciofi','bibite gassate','birra'];
+function gonfiaLista(){
+  try{ const v=JSON.parse(localStorage.getItem('mags_gonfia')||'null'); if(Array.isArray(v)) return v; }catch(e){}
+  return GONFIA_DEFAULT.slice();
+}
+function gonfiaMatch(dish){
+  const t=(dish||'').toLowerCase();
+  return gonfiaLista().find(w=>{ const x=w.trim().toLowerCase(); return x && new RegExp('(^|[^a-zàèéìòù])'+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test(t); }) || null;
+}
 
-function menuToday(){ return new Date().toISOString().slice(0,10); }
+function menuLocalDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function menuToday(){ return menuLocalDate(new Date()); }
 function menuAddDays(dateStr, n){
   const d=new Date(dateStr+'T12:00:00'); d.setDate(d.getDate()+n);
-  return d.toISOString().slice(0,10);
+  return menuLocalDate(d);
+}
+function menuMonday(dateStr){
+  const d=new Date(dateStr+'T12:00:00'); const wd=(d.getDay()+6)%7;
+  return menuAddDays(dateStr, -wd);
 }
 
 async function loadMenu(){
-  // carico da 7 giorni fa in avanti (i passati si mostrano solo su richiesta)
-  const today = menuToday();
-  const { data } = await sb.from('menu_entries').select('*')
-    .eq('household_id', state.household.id)
-    .gte('entry_date', menuAddDays(today,-7)).order('entry_date');
+  if(!menuWeekStart) menuWeekStart = menuMonday(menuToday());
+  const da = menuAddDays(menuWeekStart, -7), a = menuAddDays(menuWeekStart, 8);
+  const hid = state.household.id;
+  const [{ data }, { data: storico }, { data: lav }] = await Promise.all([
+    sb.from('menu_entries').select('*').eq('household_id', hid).gte('entry_date', da).lt('entry_date', a).order('entry_date'),
+    sb.from('menu_entries').select('dish').eq('household_id', hid).in('meal', ['pranzo','cena']).order('entry_date', { ascending:false }).limit(1500),
+    sb.from('events').select('member_id,start_at,duty_type,note').eq('household_id', hid).eq('category','lavoro')
+      .gte('start_at', menuAddDays(menuWeekStart,-1)+'T00:00:00').lt('start_at', a+'T00:00:00'),
+  ]);
   casaState.menu = data||[];
-  // se ci sono giorni pianificati oltre i 3 di default (in avanti), mostrali tutti
-  const future = casaState.menu.filter(m=>m.entry_date>=today);
-  if(future.length){
-    const last = future[future.length-1].entry_date;
-    const diff = Math.round((new Date(last+'T12:00:00') - new Date(today+'T12:00:00'))/86400000);
-    menuDaysCount = Math.max(menuDaysCount, diff+1);
-  }
+  // piatti frequenti
+  const cnt={}; const nome={};
+  (storico||[]).forEach(r=>{ const d=(r.dish||'').trim(); if(!d) return; const k=d.toLowerCase(); cnt[k]=(cnt[k]||0)+1; if(!nome[k]) nome[k]=d; });
+  menuFrequenti = Object.keys(cnt).sort((x,y)=>cnt[y]-cnt[x]).map(k=>nome[k]);
+  // giorni di volo (voli early/late, non le riserve)
+  menuVoli = {};
+  (lav||[]).forEach(e=>{
+    if(!['early','late'].includes(e.duty_type)) return;
+    const d=(e.start_at||'').slice(0,10);
+    const m=state.members.find(x=>x.id===e.member_id); if(!m) return;
+    (menuVoli[d]=menuVoli[d]||[]); if(!menuVoli[d].includes(m)) menuVoli[d].push(m);
+  });
 }
 function menuEntry(dateStr, meal){
   return casaState.menu.find(m=>m.entry_date===dateStr && m.meal===meal);
 }
+function menuMealLabel(meal){
+  if(meal.startsWith('volo_')){ const m=state.members.find(x=>x.id===meal.slice(5)); return '✈️ '+(m?m.display_name:'Volo'); }
+  const f=MEALS.find(([k])=>k===meal); return f?f[1]:meal;
+}
 function menuDayLabel(dateStr){
   const today=menuToday();
-  if(dateStr===today) return 'Oggi';
-  if(dateStr===menuAddDays(today,1)) return 'Domani';
-  if(dateStr===menuAddDays(today,-1)) return 'Ieri';
   const d=new Date(dateStr+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'short'});
-  return d.charAt(0).toUpperCase()+d.slice(1);
+  const base=d.charAt(0).toUpperCase()+d.slice(1);
+  if(dateStr===today) return 'Oggi · '+base;
+  if(dateStr===menuAddDays(today,1)) return 'Domani · '+base;
+  return base;
+}
+// avviso cibi che gonfiano sulla cena della sera prima di un volo o del giorno di volo
+function menuAvviso(dateStr, meal, dish){
+  if(meal!=='cena' || !dish) return '';
+  const cibo=gonfiaMatch(dish); if(!cibo) return '';
+  const domani=menuVoli[menuAddDays(dateStr,1)]||[], oggi=menuVoli[dateStr]||[];
+  const chi = domani.length ? domani : oggi; if(!chi.length) return '';
+  const quando = domani.length ? 'domani voli' : 'oggi voli';
+  return `<div class="menu-warn">⚠️ ${chi.map(m=>m.display_name).join(' e ')}, ${quando}: contiene ${cibo}</div>`;
 }
 
 function menuDayNode(dateStr){
-  const day=document.createElement('div'); day.className='menu-day';
-  let html=`<div class="dh">${menuDayLabel(dateStr)}</div>`;
-  MEALS.forEach(([meal,mlabel])=>{
+  const day=document.createElement('div'); day.className='menu-day'+(dateStr===menuToday()?' today':'');
+  const voli=menuVoli[dateStr]||[];
+  let html=`<div class="dh">${menuDayLabel(dateStr)}${voli.length?` <span class="menu-volo">✈️ ${voli.map(m=>m.display_name.charAt(0)).join('')}</span>`:''}</div>`;
+  const pasti = MEALS.map(([k])=>k).concat(voli.map(m=>'volo_'+m.id));
+  pasti.forEach(meal=>{
     const e=menuEntry(dateStr,meal);
-    const dish = e?.dish ? `<div class="md">${e.dish}${e.variant_note?`<div class="note">${e.variant_note}</div>`:''}</div>` : `<div class="md empty">— tocca per aggiungere —</div>`;
-    html+=`<div class="menu-meal" data-date="${dateStr}" data-meal="${meal}"><span class="mt">${mlabel}</span>${dish}</div>`;
+    const dish = e?.dish ? `<div class="md">${e.dish}${e.variant_note?`<div class="note">${e.variant_note}</div>`:''}${menuAvviso(dateStr,meal,e.dish)}</div>` : `<div class="md empty">— tocca per aggiungere —</div>`;
+    html+=`<div class="menu-meal" data-date="${dateStr}" data-meal="${meal}"><span class="mt">${menuMealLabel(meal)}</span>${dish}</div>`;
   });
   day.innerHTML=html;
   day.querySelectorAll('.menu-meal').forEach(mm=>{
@@ -396,44 +435,72 @@ function menuDayNode(dateStr){
 
 function renderMenu(){
   const wrap=$('casa-menu-list'); wrap.innerHTML='';
-  const today=menuToday();
-  // pulsante / giorni precedenti in cima
-  if(!menuShowPast){
-    const pastBtn=document.createElement('button');
-    pastBtn.className='btn-ghost'; pastBtn.textContent='↑ 7 giorni precedenti';
-    pastBtn.style.marginBottom='8px';
-    pastBtn.onclick=()=>{ menuShowPast=true; renderMenu(); };
-    wrap.appendChild(pastBtn);
-  } else {
-    const hideBtn=document.createElement('button');
-    hideBtn.className='btn-ghost'; hideBtn.textContent='↓ Nascondi giorni precedenti';
-    hideBtn.style.marginBottom='8px';
-    hideBtn.onclick=()=>{ menuShowPast=false; renderMenu(); };
-    wrap.appendChild(hideBtn);
-    for(let i=-7;i<0;i++){ wrap.appendChild(menuDayNode(menuAddDays(today,i))); }
+  const fine=menuAddDays(menuWeekStart,6);
+  const f=d=>new Date(d+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
+  const nav=document.createElement('div'); nav.className='menu-nav';
+  nav.innerHTML=`<button class="cal-nav" id="menu-prev">‹</button><div class="menu-week">${f(menuWeekStart)} – ${f(fine)}</div><button class="cal-nav" id="menu-next">›</button>`;
+  wrap.appendChild(nav);
+  nav.querySelector('#menu-prev').onclick=async()=>{ menuWeekStart=menuAddDays(menuWeekStart,-7); await loadMenu(); renderMenu(); };
+  nav.querySelector('#menu-next').onclick=async()=>{ menuWeekStart=menuAddDays(menuWeekStart,7); await loadMenu(); renderMenu(); };
+  if(menuWeekStart!==menuMonday(menuToday())){
+    const oggi=document.createElement('button'); oggi.className='btn-ghost'; oggi.textContent='↩︎ Torna a questa settimana'; oggi.style.marginBottom='8px';
+    oggi.onclick=async()=>{ menuWeekStart=menuMonday(menuToday()); await loadMenu(); renderMenu(); };
+    wrap.appendChild(oggi);
   }
-  // oggi in avanti
-  for(let i=0;i<menuDaysCount;i++){ wrap.appendChild(menuDayNode(menuAddDays(today,i))); }
-  // pulsante aggiungi giorno
-  const addBtn=document.createElement('button');
-  addBtn.className='btn-ghost'; addBtn.id='menu-add-day'; addBtn.textContent='+ Aggiungi giorno';
-  addBtn.style.marginTop='4px';
-  addBtn.onclick=()=>{ menuDaysCount++; renderMenu(); };
-  wrap.appendChild(addBtn);
+  for(let i=0;i<7;i++) wrap.appendChild(menuDayNode(menuAddDays(menuWeekStart,i)));
+  const rip=document.createElement('button'); rip.className='btn-ghost'; rip.textContent='↻ Ripeti settimana scorsa'; rip.style.marginTop='8px';
+  rip.onclick=ripetiSettimana; wrap.appendChild(rip);
+  const gf=document.createElement('button'); gf.className='btn-ghost'; gf.textContent='⚙︎ Cibi che gonfiano'; gf.style.marginTop='8px';
+  gf.onclick=()=>{
+    const v=prompt('Cibi da evitare prima di un volo, separati da virgola:', gonfiaLista().join(', '));
+    if(v===null) return;
+    const lista=v.split(',').map(x=>x.trim()).filter(Boolean);
+    localStorage.setItem('mags_gonfia', JSON.stringify(lista.length?lista:GONFIA_DEFAULT));
+    renderMenu();
+  };
+  wrap.appendChild(gf);
+}
+
+// copia pranzi e cene della settimana prima nei giorni ancora vuoti
+async function ripetiSettimana(){
+  const rows=[];
+  for(let i=0;i<7;i++){
+    const d=menuAddDays(menuWeekStart,i), prima=menuAddDays(d,-7);
+    MEALS.forEach(([meal])=>{
+      const src=menuEntry(prima,meal);
+      if(src && src.dish && !menuEntry(d,meal)){
+        let wd=new Date(d+'T12:00:00').getDay(); wd=wd===0?7:wd;
+        rows.push({ household_id:state.household.id, entry_date:d, weekday:wd, meal, dish:src.dish, variant_note:src.variant_note||null });
+      }
+    });
+  }
+  if(!rows.length){ alert('Niente da copiare: la settimana scorsa è vuota o questa è già piena.'); return; }
+  if(!confirm(`Copio ${rows.length} pasti della settimana scorsa nei giorni vuoti?`)) return;
+  const { error } = await sbRetry(()=>sb.from('menu_entries').insert(rows));
+  if(error){ alert('Errore: '+error.message); return; }
+  await loadMenu(); renderMenu();
 }
 
 let editingMenu = null;
+function renderMenuSugg(){
+  const box=$('mn-sugg'); if(!box) return;
+  const q=$('mn-dish').value.trim().toLowerCase();
+  const lista=(q ? menuFrequenti.filter(d=>d.toLowerCase().includes(q)) : menuFrequenti).slice(0,12);
+  box.innerHTML = lista.length ? `<div class="mn-sugg-t">${q?'Piatti trovati':'Fatti più spesso'} · tocca per scegliere</div>`+lista.map((d,i)=>`<button type="button" class="mn-chip" data-i="${i}">${d}</button>`).join('') : '';
+  box.querySelectorAll('.mn-chip').forEach(b=>{ b.onclick=()=>{ $('mn-dish').value=lista[+b.dataset.i]; $('mn-save').click(); }; });
+}
 function openMenuModal(dateStr, meal){
   editingMenu = { dateStr, meal };
   const e=menuEntry(dateStr, meal);
-  const mealLabel = MEALS.find(([m])=>m===meal)[1];
-  $('menu-modal-title').textContent = `${menuDayLabel(dateStr)} · ${mealLabel}`;
+  $('menu-modal-title').textContent = `${menuDayLabel(dateStr)} · ${menuMealLabel(meal)}`;
   $('mn-dish').value = e?.dish || '';
   $('mn-note').value = e?.variant_note || '';
   $('mn-clear').style.display = e ? 'block' : 'none';
   clearError('mn-error');
+  renderMenuSugg();
   $('menu-modal').classList.remove('hidden');
 }
+$('mn-dish').addEventListener('input', renderMenuSugg);
 function closeMenuModal(){ $('menu-modal').classList.add('hidden'); }
 $('mn-cancel').addEventListener('click', closeMenuModal);
 $('menu-modal').addEventListener('click', e=>{ if(e.target.id==='menu-modal') closeMenuModal(); });

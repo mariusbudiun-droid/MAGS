@@ -23,4 +23,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta58 | 11/12/2026 | f713ddf | branch `backup-beta58` | Apple Pay: notifica con il risultato, negozi già visti messi da soli nella stessa busta (richiede sql/2026-12-11_applepay_auto.sql) |
 | beta59 | 11/12/2026 | 25ccd47 | branch `backup-beta59` | Notifiche scadenze: pulsante in Impostazioni, avviso ogni mattina (richiede sql/2026-12-11_notifiche.sql + segreti) |
 | beta60 | 11/12/2026 | 9a4ab75 | branch `backup-beta60` | Calendario: bordi nuovi (pomeriggio arancione, riserva a casa tratteggiata, bambini blu/arancione/fucsia/verde), iniziali colorate, icona famiglia, + rapido con Altro, attività del giorno nel dettaglio |
-| beta61 | 11/12/2026 | (questo) | – | Scritta della versione più leggibile sul tema scuro |
+| beta61 | 11/12/2026 | 11d65bf | branch `backup-beta61` | Scritta della versione più leggibile sul tema scuro |
+| beta62 | 11/12/2026 | (questo) | – | Menù: settimana lun–dom, piatti frequenti, ripeti settimana, riga volo, avviso cibi che gonfiano; notifica pranzo al sacco (sql/2026-12-11_notifiche_sacco.sql, eseguito) |
