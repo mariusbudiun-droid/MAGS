@@ -426,7 +426,8 @@ async function settleBill(b, amount, src){
   const today = new Date().toISOString().slice(0,10);
   if(src.kind==='acc'){
     const acc = soldi.accounts.find(a=>a.id===src.id);
-    await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'uscita', amount, from_account:acc.id, category_id:b.category_id||null, description:`Pagamento ${b.name}`, tx_date:today, member_id:state.me?state.me.id:null }));
+    // account_id (non from_account): è il campo che il ricalcolo dei saldi legge per le uscite dal conto
+    await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'uscita', amount, account_id:acc.id, category_id:b.category_id||null, description:`Pagamento ${b.name}`, tx_date:today, member_id:state.me?state.me.id:null }));
   } else {
     const bud = soldi.budgets.find(x=>x.id===src.id);
     await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'uscita', amount, from_budget:bud.id, category_id:b.category_id||null, description:`Pagamento ${b.name}`, tx_date:today, member_id:state.me?state.me.id:null }));
@@ -499,9 +500,24 @@ function computeLedgerBalances(list){
   return { acc, bud };
 }
 
+// legge TUTTI i movimenti della famiglia, a pagine da 1000
+// (Supabase ne restituisce al massimo 1000 per richiesta: senza pagine i saldi si sballano)
+async function fetchAllTransactions(){
+  const hid=state.household.id, PAGE=1000;
+  let all=[], from=0;
+  while(true){
+    const { data, error } = await sbRetry(()=>sb.from('transactions').select('*').eq('household_id', hid).order('id').range(from, from+PAGE-1));
+    if(error) throw error;
+    all=all.concat(data||[]);
+    if(!data || data.length<PAGE) break;
+    from+=PAGE;
+  }
+  return all;
+}
+
 // RICALCOLO SILENZIOSO: rifà tutti i saldi dai movimenti. Va chiamato dopo ogni operazione.
 async function syncBalancesFromLedger(){
-  const { data: txs } = await sbRetry(()=>sb.from('transactions').select('*').eq('household_id', state.household.id));
+  const txs = await fetchAllTransactions();
   const { acc, bud } = computeLedgerBalances(txs);
   const r=n=>Math.round(n*100)/100;
   for(const a of soldi.accounts){ await sbRetry(()=>sb.from('accounts').update({ balance:r(acc[a.id]) }).eq('id', a.id)); }
@@ -514,7 +530,7 @@ async function allineaSaldi(){
   if(!confirm('Allineare i movimenti ai saldi attuali?\n\nCrea dei movimenti "Allineamento iniziale" così i saldi diventano ricostruibili dai movimenti, senza cambiare i numeri che vedi ora. Va fatto una volta sola (rifarlo non fa danni).')) return;
   try{
     const hid=state.household.id, today=new Date().toISOString().slice(0,10);
-    const { data: txs } = await sbRetry(()=>sb.from('transactions').select('*').eq('household_id', hid));
+    const txs = await fetchAllTransactions();
     const { acc, bud } = computeLedgerBalances(txs);
     const r=n=>Math.round(n*100)/100;
     let n=0;
@@ -534,24 +550,9 @@ async function allineaSaldi(){
 const _allineaBtn=$('sol-allinea'); if(_allineaBtn) _allineaBtn.addEventListener('click', allineaSaldi);
 
 async function recalcAllBalances(){
-  const accSum={}; const budSum={};
-  soldi.accounts.forEach(a=>accSum[a.id]=0);
-  soldi.budgets.forEach(b=>budSum[b.id]=0);
-  soldi.transactions.forEach(t=>{
-    const amt=+t.amount||0;
-    if(t.kind==='entrata'){
-      if(t.to_budget!=null && budSum[t.to_budget]!=null) budSum[t.to_budget]+=amt;
-      else if(t.account_id!=null && accSum[t.account_id]!=null) accSum[t.account_id]+=amt;
-    } else if(t.kind==='uscita'){
-      if(t.from_budget!=null && budSum[t.from_budget]!=null) budSum[t.from_budget]-=amt;
-      else if(t.account_id!=null && accSum[t.account_id]!=null) accSum[t.account_id]-=amt;
-    } else if(t.kind==='giroconto'){
-      if(t.from_account!=null && accSum[t.from_account]!=null) accSum[t.from_account]-=amt;
-      if(t.from_budget!=null && budSum[t.from_budget]!=null) budSum[t.from_budget]-=amt;
-      if(t.to_account!=null && accSum[t.to_account]!=null) accSum[t.to_account]+=amt;
-      if(t.to_budget!=null && budSum[t.to_budget]!=null) budSum[t.to_budget]+=amt;
-    }
-  });
+  let accSum, budSum;
+  try{ ({ acc:accSum, bud:budSum } = computeLedgerBalances(await fetchAllTransactions())); }
+  catch(err){ alert('Errore nella lettura dei movimenti: '+(err.message||err)); return; }
   // anteprima
   const round=n=>Math.round(n*100)/100;
   let msg='Ricalcolo dai movimenti:\n\n';
