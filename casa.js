@@ -573,7 +573,7 @@ const INGR_DAL_NOME = [
   [/peperon/, ['Peperoni']], [/melanzan/, ['Melanzane']], [/patat/, ['Patate']], [/zucca/, ['Zucca']],
   [/carot/, ['Carote']], [/spinac/, ['Spinaci']], [/broccol/, ['Broccoli']], [/cavolfior/, ['Cavolfiore']],
   [/funghi/, ['Funghi']], [/insalat(?!a di riso)/, ['Insalata']], [/cetriol/, ['Cetrioli']],
-  [/cotolett/, ['Fettine di pollo','Pangrattato','Uova']], [/pollo/, ['Pollo']], [/tacchin/, ['Tacchino']],
+  [/cotolett/, ['Cotolette']], [/pollo/, ['Pollo']], [/tacchin/, ['Tacchino']],
   [/polpett/, ['Carne macinata','Uova','Pangrattato']], [/ragù|ragu/, ['Carne macinata','Passata di pomodoro']],
   [/salmon/, ['Salmone affumicato']], [/tonno/, ['Tonno in scatola']], [/bastoncin/, ['Bastoncini di pesce']],
   [/merluzz|orata|branzin|pesce(?! surg)/, ['Pesce']], [/prosciutt/, ['Prosciutto']], [/affettat/, ['Affettati']],
