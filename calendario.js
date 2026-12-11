@@ -57,7 +57,7 @@ async function loadMonthEventsCal(){
   const [{ data }, { data: sch }, { data: exc }] = await Promise.all([
     sb.from('events').select('*').eq('household_id', state.household.id)
       .gte('start_at', wide+'T00:00:00').lt('start_at', end+'T00:00:00').order('start_at'),
-    sb.from('member_schedules').select('weekday,label,active,member_id,kind,start_date,end_date').in('member_id', memberIds).eq('active', true),
+    sb.from('member_schedules').select('weekday,label,active,member_id,kind,start_date,end_date,start_time,end_time').in('member_id', memberIds).eq('active', true),
     sb.from('schedule_exceptions').select('*').in('member_id', memberIds),
   ]);
   // tieni solo eventi che toccano il mese [start, end)
@@ -69,6 +69,16 @@ async function loadMonthEventsCal(){
   patternAnchors = {};
   calSchedules = sch||[];
   calExceptions = exc||[];
+}
+
+// orari ricorrenti + eccezioni (servono anche alla vista settimana e al dettaglio del giorno)
+async function loadSchedulesCal(){
+  const memberIds = state.members.map(m=>m.id);
+  const [{ data: sch }, { data: exc }] = await Promise.all([
+    sb.from('member_schedules').select('weekday,label,active,member_id,kind,start_date,end_date,start_time,end_time').in('member_id', memberIds).eq('active', true),
+    sb.from('schedule_exceptions').select('*').in('member_id', memberIds),
+  ]);
+  calSchedules = sch||[]; calExceptions = exc||[];
 }
 
 // iniziale di un membro
@@ -85,22 +95,23 @@ function hexA(hex, a){
 }
 const DUTY_BG = {
   early:        'rgba(56,130,246,.34)',
-  late:         'rgba(220,60,160,.36)',
+  late:         'rgba(255,140,26,.34)',
   standby_early:'rgba(56,130,246,.34)',
-  standby_late: 'rgba(220,60,160,.36)',
+  standby_late: 'rgba(255,140,26,.34)',
   standby:      'rgba(255,170,60,.22)',
   ferie:        'rgba(34,184,166,.24)',
   off:          'rgba(120,210,150,.13)',
 };
 // colori pieni per la barra superiore del giorno
+const COL_BLU='#3882f6', COL_ARANCIO='#ff8c1a', COL_FUCSIA='#dc3ca0', COL_VERDE='#3cbf6a';
 const DUTY_BAR = {
-  early:        '#3882f6',
-  late:         '#dc3ca0',
-  standby_early:'#3882f6',
-  standby_late: '#dc3ca0',
-  standby:      '#ffaa3c',
-  ferie:        '#22b8a6',
-  off:          '#78d296',
+  early:        COL_BLU,
+  late:         COL_ARANCIO,
+  standby_early:COL_BLU,
+  standby_late: COL_ARANCIO,
+  standby:      COL_ARANCIO,
+  ferie:        COL_VERDE,
+  off:          COL_VERDE,
 };
 // pallini SOLO per eventi non-lavoro (appuntamenti, visite, famiglia)
 // lista dei membri di un evento (member_ids se c'è, altrimenti member_id singolo)
@@ -109,39 +120,31 @@ function eventMembers(e){
   if(e.member_id) return [e.member_id];
   return [];
 }
-// simbolo famiglia in base a quanti genitori/figli partecipano
-function familySymbol(memberIds){
-  const mem = memberIds.map(id=>state.members.find(m=>m.id===id)).filter(Boolean);
-  const adults = mem.filter(m=>!isChild(m)).length;
-  const kids = mem.filter(m=>isChild(m)).length;
-  if(adults>=2 && kids>=2) return '🧑‍🧑‍🧒‍🧒';
-  if(adults>=2 && kids===1) return '🧑‍🧑‍🧒';
-  if(adults===1 && kids>=2) return '🧑‍🧒‍🧒';
-  if(adults===1 && kids===1) return '🧑‍🧒';
-  return null;
-}
 function isChild(m){
   // bambino o neonato = figlio; altrimenti adulto
   if(!m) return false;
   if(m.member_type==='bambino' || m.member_type==='neonato' || m.is_expected) return true;
   return false;
 }
+// icona famiglia monocromatica (grigio scuro)
+const FAMILY_ICON = `<svg viewBox="0 0 24 16" width="17" height="11" aria-label="Famiglia"><g fill="#4a4f5c"><circle cx="5" cy="3.2" r="2.6"/><circle cx="19" cy="3.2" r="2.6"/><circle cx="12" cy="6.4" r="2.1"/><path d="M0.6 15.5c0-3.6 2-6.2 4.4-6.2s4.4 2.6 4.4 6.2z"/><path d="M14.6 15.5c0-3.6 2-6.2 4.4-6.2s4.4 2.6 4.4 6.2z"/><path d="M8.6 15.5c0-2.9 1.5-4.9 3.4-4.9s3.4 2 3.4 4.9z"/></g></svg>`;
+function memberColor(id){ const m=state.members.find(x=>x.id===id); return (m&&m.color)||'var(--ink-soft)'; }
+function isWholeFamily(e){
+  const mids=eventMembers(e);
+  if(e.category==='famiglia') return true;
+  const all=state.members.filter(m=>!m.is_expected).map(m=>m.id);
+  return all.length>1 && all.every(id=>mids.includes(id));
+}
+// gettone di un evento: icona famiglia, oppure le iniziali affiancate con il colore di ognuno
+function eventChip(e){
+  if(isWholeFamily(e)) return `<span class="daychip fam">${FAMILY_ICON}</span>`;
+  const mids=eventMembers(e);
+  if(!mids.length) return `<span class="daychip" style="background:var(--ink-soft)">·</span>`;
+  const ini=mids.map(id=>`<b style="background:${memberColor(id)}">${memberInitial(id)}</b>`).join('');
+  return `<span class="daychip grp">${ini}</span>`;
+}
 function dayChips(evs, max){
-  const puntuali = evs.filter(e=>e.category!=='lavoro');
-  const chips = puntuali.map(e=>{
-    const mids = eventMembers(e);
-    const col = CAT_COLORS[e.category]||'var(--ink-soft)';
-    // evento di gruppo (più membri) → simbolo famiglia
-    if(mids.length>=2){
-      const sym = familySymbol(mids);
-      if(sym) return `<span class="daychip famsym" style="background:${col}">${sym}</span>`;
-      return `<span class="daychip" style="background:${col}">${mids.length}</span>`;
-    }
-    let ini;
-    if(e.category==='famiglia' && !mids.length) ini='♡';
-    else ini = mids.length ? memberInitial(mids[0]) : '·';
-    return `<span class="daychip" style="background:${col}">${ini}</span>`;
-  });
+  const chips = evs.filter(e=>e.category!=='lavoro').map(eventChip);
   if(chips.length<=max) return chips.join('');
   return chips.slice(0,max-1).join('') + `<span class="daychip more">+${chips.length-(max-1)}</span>`;
 }
@@ -216,6 +219,65 @@ function sideAssignments(){
   };
 }
 
+// --- BORDI DEL GIORNO ---
+// turno di un adulto: { colors:[...], dashed } (riserva a casa = verde tratteggiato)
+function dutyEventOf(memberId, dateStr){
+  return state.cal.events.find(e=>e.category==='lavoro' && e.member_id===memberId && (e.start_at||'').slice(0,10)===dateStr);
+}
+function adultBar(memberId, dateStr){
+  const ev=dutyEventOf(memberId, dateStr);
+  if(ev && /standby casa/i.test(ev.note||'')) return { colors:[COL_VERDE], dashed:true };
+  const dt=dutyOfMemberOn(memberId, dateStr);
+  if(dt && DUTY_BAR[dt]) return { colors:[DUTY_BAR[dt]], dashed:false };
+  return null;
+}
+function isWeekend(dateStr){ const d=new Date(dateStr+'T12:00:00').getDay(); return d===0||d===6; }
+function isSchoolSched(s){ return /scuola|infanzia|nido|elem|medie/i.test((s.label||'')+' '+(s.kind||'')); }
+function isSpecialSched(s){ return s.kind==='speciale' || /nuoto|acquatic|piscina/i.test(s.label||''); }
+// attività ricorrenti di un membro in un giorno (rispetta date di inizio/fine e vacanze)
+function schedulesOn(memberId, dateStr){
+  const wd=(()=>{ let x=new Date(dateStr+'T12:00:00').getDay(); return x===0?7:x; })();
+  const inVacanza=(calExceptions||[]).some(x=> x.member_id===memberId && dateStr>=x.start_date && dateStr<=x.end_date);
+  if(inVacanza) return [];
+  return (calSchedules||[]).filter(s=> s.member_id===memberId && s.weekday===wd
+    && !(s.start_date && dateStr < s.start_date) && !(s.end_date && dateStr > s.end_date))
+    .sort((a,b)=>(a.start_time||'').localeCompare(b.start_time||''));
+}
+// bambini: mattina (scuola/nido) blu, pomeriggio arancione, speciali fucsia; a casa (weekend, vacanze) verde
+function kidBar(memberId, dateStr){
+  const list=schedulesOn(memberId, dateStr);
+  const cols=[];
+  list.forEach(s=>{
+    let c;
+    if(isSpecialSched(s)) c=COL_FUCSIA;
+    else c = ((s.start_time||'09:00') < '13:00') ? COL_BLU : COL_ARANCIO;
+    if(!cols.includes(c)) cols.push(c);
+  });
+  if(cols.length) return { colors:cols.slice(0,2), dashed:false };
+  const aCasa = isWeekend(dateStr) || (calExceptions||[]).some(x=> x.member_id===memberId && dateStr>=x.start_date && dateStr<=x.end_date);
+  return aCasa ? { colors:[COL_VERDE], dashed:false } : null;
+}
+// HTML dei 4 bordi (sinistra Marius, destra Giada, sotto Alice, sopra Samuel)
+function sideBarsHtml(dateStr){
+  const sides=sideAssignments();
+  const out=[];
+  const bar=(pos, b)=>{
+    if(!b) return;
+    const vert = (pos==='l'||pos==='r');
+    const dir = vert ? 'to bottom' : 'to right';
+    let bg;
+    if(b.dashed) bg=`repeating-linear-gradient(${dir}, ${b.colors[0]} 0 4px, transparent 4px 7px)`;
+    else if(b.colors.length>1) bg=`linear-gradient(${dir}, ${b.colors[0]} 50%, ${b.colors[1]} 50%)`;
+    else bg=b.colors[0];
+    out.push(`<i class="sbar ${pos}" style="background:${bg}"></i>`);
+  };
+  if(sides.left) bar('l', adultBar(sides.left.id, dateStr));
+  if(sides.right) bar('r', adultBar(sides.right.id, dateStr));
+  if(sides.bottom) bar('b', kidBar(sides.bottom.id, dateStr));
+  if(sides.top) bar('t', kidBar(sides.top.id, dateStr));
+  return out.join('');
+}
+
 // chi ha scuola in questo giorno (lista member_id) - rispetta date e vacanze
 function schoolMembersOn(dateStr){
   const wd=(()=>{ let x=new Date(dateStr+'T12:00:00').getDay(); return x===0?7:x; })();
@@ -249,22 +311,9 @@ function renderMonth(){
     const cell=document.createElement('div'); cell.className='mg-cell';
     if(dateStr===todayYmd()) cell.classList.add('today');
     if(dateStr===state.cal.selDate) cell.classList.add('sel');
-    if(!cell.classList.contains('sel')){
-      const sides=sideAssignments();
-      const schKids=schoolMembersOn(dateStr);
-      const shadows=[];
-      // SINISTRA = lavoro adulto 1 (sempre, se ha un turno quel giorno)
-      if(sides.left){ const dt=dutyOfMemberOn(sides.left.id, dateStr); if(dt&&DUTY_BAR[dt]) shadows.push(`inset 4px 0 0 ${DUTY_BAR[dt]}`); }
-      // DESTRA = lavoro adulto 2
-      if(sides.right){ const dt=dutyOfMemberOn(sides.right.id, dateStr); if(dt&&DUTY_BAR[dt]) shadows.push(`inset -4px 0 0 ${DUTY_BAR[dt]}`); }
-      // BASSO = scuola bambino 1
-      if(sides.bottom && schKids.includes(sides.bottom.id)){ shadows.push(`inset 0 -4px 0 ${hexA(sides.bottom.color,.6)}`); }
-      // ALTO = scuola bambino 2
-      if(sides.top && schKids.includes(sides.top.id)){ shadows.push(`inset 0 4px 0 ${hexA(sides.top.color,.6)}`); }
-      if(shadows.length) cell.style.boxShadow = shadows.join(', ');
-    }
     const evs=eventsForDay(dateStr);
-    cell.innerHTML=`<span class="mg-n">${d}</span><span class="mg-chips">${dayChips(evs,6)}</span>`;
+    const bars = cell.classList.contains('sel') ? '' : sideBarsHtml(dateStr);
+    cell.innerHTML=`${bars}<span class="mg-n">${d}</span><span class="mg-chips">${dayChips(evs,4)}</span>`;
     cell.onclick=()=>{ state.cal.selDate=dateStr; renderMonth(); renderDayAgenda(); };
     grid.appendChild(cell);
   }
@@ -320,6 +369,7 @@ async function loadWeekEvents(){
     .lt('start_at', end+'T00:00:00')
     .order('start_at');
   if(error){ console.error(error); state.cal.events=[]; return; }
+  await loadSchedulesCal();
   // tieni solo eventi che toccano la settimana [start, end)
   state.cal.events = (data||[]).filter(e=>{
     const d0=(e.start_at||'').slice(0,10);
@@ -362,20 +412,9 @@ function renderWeek(){
     const d = new Date(dateStr+'T12:00:00');
     const cell=document.createElement('div'); cell.className='wday';
     if(dateStr===state.cal.selDate) cell.classList.add('sel');
-    if(dateStr!==state.cal.selDate){
-      const sides=sideAssignments();
-      const schKids=schoolMembersOn(dateStr);
-      const shadows=[];
-      if(sides.left){ const dt=dutyOfMemberOn(sides.left.id, dateStr); if(dt&&DUTY_BAR[dt]) shadows.push(`inset 4px 0 0 ${DUTY_BAR[dt]}`); }
-      if(sides.right){ const dt=dutyOfMemberOn(sides.right.id, dateStr); if(dt&&DUTY_BAR[dt]) shadows.push(`inset -4px 0 0 ${DUTY_BAR[dt]}`); }
-      if(sides.bottom && schKids.includes(sides.bottom.id)){ shadows.push(`inset 0 -4px 0 ${hexA(sides.bottom.color,.6)}`); }
-      if(sides.top && schKids.includes(sides.top.id)){ shadows.push(`inset 0 4px 0 ${hexA(sides.top.color,.6)}`); }
-      if(shadows.length) cell.style.boxShadow=shadows.join(', ');
-    }
     const evs=eventsForDay(dateStr);
-    const cats=[...new Set(evs.filter(e=>e.category!=='lavoro').map(e=>e.category))].slice(0,3);
-    const pips=cats.map(c=>`<span class="wpip" style="background:${CAT_COLORS[c]||'var(--ink-soft)'}"></span>`).join('');
-    cell.innerHTML=`<span class="wn">${DOW_IT[i]}</span><span class="wd">${d.getDate()}</span><span class="wpips">${pips}</span>`;
+    const bars = dateStr===state.cal.selDate ? '' : sideBarsHtml(dateStr);
+    cell.innerHTML=`${bars}<span class="wn">${DOW_IT[i]}</span><span class="wd">${d.getDate()}</span><span class="wpips">${dayChips(evs,2)}</span>`;
     cell.onclick=()=>{ state.cal.selDate=dateStr; renderWeek(); renderDayAgenda(); };
     wrap.appendChild(cell);
   }
@@ -389,7 +428,24 @@ function renderDayAgenda(){
 
   const wrap=$('cal-events'); wrap.innerHTML='';
   const evs = eventsForDay(sel);
-  if(evs.length===0){ wrap.innerHTML='<div class="ev-empty">Nessun evento. Tocca + per aggiungerne uno.</div>'; return; }
+  // riga "chi fa cosa": scuola, attività, vacanze dei membri
+  const fm=state.cal.filterMember;
+  const ric=[];
+  state.members.forEach(m=>{
+    if(fm!=='all' && fm!==m.id) return;
+    const ini=`<b class="ric-ini" style="background:${m.color||'var(--ink-soft)'}">${(m.display_name||'?').charAt(0).toUpperCase()}</b>`;
+    const vac=(calExceptions||[]).find(x=> x.member_id===m.id && sel>=x.start_date && sel<=x.end_date);
+    if(vac){ ric.push(`<span>${ini}${vac.note || (vac.kind==='festa'?'Festa':vac.kind==='assenza'?'Assenza':'Vacanza')}</span>`); return; }
+    schedulesOn(m.id, sel).forEach(s=>{
+      const t=(s.start_time||'').slice(0,5)+(s.end_time?'–'+s.end_time.slice(0,5):'');
+      ric.push(`<span>${ini}${s.label||'Attività'}${t?' '+t:''}</span>`);
+    });
+  });
+  if(ric.length){
+    const r=document.createElement('div'); r.className='ric-row'; r.innerHTML=ric.join('');
+    wrap.appendChild(r);
+  }
+  if(evs.length===0){ wrap.insertAdjacentHTML('beforeend','<div class="ev-empty">Nessun appuntamento. Tocca + per aggiungerne uno.</div>'); return; }
   evs.forEach(e=>{
     const mids = eventMembers(e);
     let memName='';
@@ -421,7 +477,7 @@ function renderDayAgenda(){
     const cico = (ci||co) ? `CI ${ci||'—'} · CO ${co||'—'}` : '';
     const row=document.createElement('div'); row.className='ev';
     row.innerHTML = `<span class="time time-range">${timeHtml}</span>
-      <span class="dot" style="background:${CAT_COLORS[e.category]||'var(--ink-soft)'}"></span>
+      <span class="dot-chip">${e.category==='lavoro' ? `<span class="dot" style="background:${CAT_COLORS.lavoro}"></span>` : eventChip(e)}</span>
       <div><div class="ti">${e.title}</div>
       <div class="meta">${[memName, CAT_LABELS[e.category], e.location].filter(Boolean).join(' · ')}</div>
       ${cico?`<div class="meta meta-cico">${cico}</div>`:''}</div>`;
@@ -482,6 +538,7 @@ function openEventModal(ev){
     const initial=(m.display_name||'?').charAt(0).toUpperCase();
     const chip=document.createElement('span'); chip.className='mp'; chip.dataset.id=m.id;
     chip.innerHTML=`<span class="av" style="background:${m.color}">${initial}</span>${m.display_name}`;
+    chip.title=m.display_name;
     if(preselected.includes(m.id)) chip.classList.add('on');
     chip.onclick=()=>chip.classList.toggle('on');
     mp.appendChild(chip);
@@ -503,6 +560,10 @@ function openEventModal(ev){
   $('ev-enddate-wrap').style.display = isMulti ? 'block' : 'none';
   $('ev-times-wrap').style.display = isMulti ? 'none' : 'flex';
   $('ev-delete').style.display = ev ? 'block' : 'none';
+  // "Altro" aperto solo se l'evento ha già dettagli
+  const hasMore = ev && (ev.location || ev.note || isMulti || (ev.category && !['appuntamento','famiglia'].includes(ev.category)));
+  $('ev-more').classList.toggle('hidden', !hasMore);
+  $('ev-more-btn').classList.toggle('hidden', !!hasMore);
   clearError('ev-error');
   $('event-modal').classList.remove('hidden');
 }
@@ -513,6 +574,8 @@ $('ev-multi').addEventListener('change', ()=>{
   $('ev-enddate-wrap').style.display = on ? 'block' : 'none';
   $('ev-times-wrap').style.display = on ? 'none' : 'flex';
 });
+
+$('ev-more-btn').addEventListener('click', ()=>{ $('ev-more').classList.remove('hidden'); $('ev-more-btn').classList.add('hidden'); });
 
 function closeEventModal(){ $('event-modal').classList.add('hidden'); }
 $('ev-cancel').addEventListener('click', closeEventModal);
@@ -544,7 +607,10 @@ $('ev-save').addEventListener('click', async ()=>{
 
   // membri selezionati (chip)
   const selected = [...document.querySelectorAll('#ev-members .mp.on')].map(c=>c.dataset.id);
-  const category = $('ev-category').value;
+  let category = $('ev-category').value;
+  // tutti selezionati = evento di famiglia
+  const tuttiIds = state.members.filter(m=>!m.is_expected).map(m=>m.id);
+  if(category==='appuntamento' && tuttiIds.length>1 && tuttiIds.every(id=>selected.includes(id))) category='famiglia';
   // categoria "famiglia" = tutti; altrimenti i selezionati
   const memberIds = category==='famiglia' ? state.members.map(m=>m.id) : selected;
 

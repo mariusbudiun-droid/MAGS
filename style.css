@@ -581,3 +581,23 @@ input[type="date"], input[type="time"]{max-width:100%;width:100%;min-width:0;box
 .seg{display:flex;gap:6px;background:var(--surface2);padding:4px;border-radius:13px;margin-bottom:6px;}
 .seg-opt{flex:1;padding:9px 4px;border:none;background:none;border-radius:10px;font-family:var(--body);font-weight:700;font-size:12.5px;color:var(--ink-soft);cursor:pointer;}
 .seg-opt.on{background:var(--accent);color:var(--accent-ink);}
+
+/* ===== Calendario: bordi, iniziali, ricorrenze ===== */
+.mg-cell,.wday{position:relative;}
+.wday{overflow:hidden;}
+.sbar{position:absolute;pointer-events:none;display:block;}
+.sbar.l{left:0;top:0;bottom:0;width:4px;}
+.sbar.r{right:0;top:0;bottom:0;width:4px;}
+.sbar.b{left:0;right:0;bottom:0;height:4px;}
+.sbar.t{left:0;right:0;top:0;height:4px;}
+.daychip.grp{width:auto;height:auto;background:none;gap:1px;display:inline-flex;}
+.daychip.grp b{display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:50%;font-size:7px;font-weight:800;color:#fff;}
+.daychip.fam{width:auto;height:13px;background:none;}
+.dot-chip{display:inline-flex;align-items:center;justify-content:center;min-width:14px;}
+.dot-chip .daychip.grp b{width:16px;height:16px;font-size:8px;}
+.ric-row{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 0 8px;border-bottom:1px solid var(--line-soft);font-size:12.5px;color:var(--ink);}
+.ric-row span{display:inline-flex;align-items:center;gap:5px;}
+.ric-ini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:8px;font-weight:800;color:#fff;}
+.mg-chips .daychip.grp b{width:11px;height:11px;font-size:6.5px;}
+.mg-chips .daychip.fam svg{width:14px;height:10px;}
+.mg-chips{gap:1px 2px;}

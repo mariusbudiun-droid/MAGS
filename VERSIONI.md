@@ -21,4 +21,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta56 | 11/12/2026 | 3018c51 | branch `backup-beta56` | Movimenti: filtro per busta e detraibili (totale per anno), detraibile a mano |
 | beta57 | 11/12/2026 | 8c7848b | branch `backup-beta57` | Apple Pay: /api/apple-pay + riquadro "Da classificare" (richiede sql/2026-12-11_applepay.sql con il codice segreto) |
 | beta58 | 11/12/2026 | f713ddf | branch `backup-beta58` | Apple Pay: notifica con il risultato, negozi già visti messi da soli nella stessa busta (richiede sql/2026-12-11_applepay_auto.sql) |
-| beta59 | 11/12/2026 | (questo) | – | Notifiche scadenze: pulsante in Impostazioni, avviso ogni mattina (richiede sql/2026-12-11_notifiche.sql + segreti) |
+| beta59 | 11/12/2026 | 25ccd47 | branch `backup-beta59` | Notifiche scadenze: pulsante in Impostazioni, avviso ogni mattina (richiede sql/2026-12-11_notifiche.sql + segreti) |
+| beta60 | 11/12/2026 | (questo) | – | Calendario: bordi nuovi (pomeriggio arancione, riserva a casa tratteggiata, bambini blu/arancione/fucsia/verde), iniziali colorate, icona famiglia, + rapido con Altro, attività del giorno nel dettaglio |

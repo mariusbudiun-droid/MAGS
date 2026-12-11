@@ -203,12 +203,15 @@
         <div class="card" id="cal-events" style="padding:6px 16px;"></div>
 
         <div class="legend-full">
-          <div class="legend-full-t">Bordi del giorno = lavoro e scuola</div>
-          <span><i style="background:#3882f6"></i>Sinistra/destra = turno genitori (sx e dx)</span>
-          <span><i style="background:#dc3ca0"></i>Late · <i style="background:#3882f6;margin-left:6px"></i>Early · <i style="background:#78d296;margin-left:6px"></i>Riposo</span>
-          <span><i style="background:#ffaa3c"></i>Sopra/sotto = scuola dei bambini</span>
-          <div class="legend-full-t" style="margin-top:12px;">Pallini</div>
-          <span><i style="background:#9d7bff;border-radius:50%"></i>Appuntamenti, visite, attività · iniziale di chi riguarda</span>
+          <div class="legend-full-t">Bordi del giorno</div>
+          <span>Sinistra Marius · destra Giada · sotto Alice · sopra Samuel</span>
+          <span><i style="background:#3882f6"></i>Mattina: turno early, scuola o nido</span>
+          <span><i style="background:#ff8c1a"></i>Pomeriggio: turno late, attività (ginnastica)</span>
+          <span><i style="background:#dc3ca0"></i>Attività speciali (nuoto, acquaticità)</span>
+          <span><i style="background:#3cbf6a"></i>Libero / a casa</span>
+          <span><i style="background:repeating-linear-gradient(to right,#3cbf6a 0 4px,transparent 4px 7px)"></i>Riserva a casa</span>
+          <div class="legend-full-t" style="margin-top:12px;">Eventi</div>
+          <span>Iniziali colorate di chi partecipa · icona grigia = tutta la famiglia</span>
         </div>
       </div>
 
@@ -364,6 +367,7 @@
           <option value="sport">Sport</option>
           <option value="musica">Musica</option>
           <option value="lingua">Lingua</option>
+          <option value="speciale">Speciale (nuoto, acquaticità)</option>
           <option value="altro">Altro</option>
         </optgroup>
       </select>
@@ -457,34 +461,37 @@
   <div class="modal hidden" id="event-modal">
     <div class="modal-card">
       <h2 class="modal-title" id="event-modal-title">Nuovo evento</h2>
-      <label class="field-label">Titolo</label>
+      <label class="field-label">Cosa</label>
       <input class="field" id="ev-title" placeholder="Es. Visita pediatra">
-      <label class="field-label">Chi (puoi sceglierne più di uno)</label>
+      <label class="field-label">Chi (tocca le iniziali, anche più di una)</label>
       <div class="memberpick" id="ev-members"></div>
-      <label class="field-label">Tipo</label>
-      <select class="field" id="ev-category">
-        <option value="appuntamento">Appuntamento</option>
-        <option value="salute">Visita / Salute</option>
-        <option value="viaggio">Viaggio / Vacanza</option>
-        <option value="scuola">Scuola / attività</option>
-        <option value="famiglia">Famiglia (tutti)</option>
-        <option value="lavoro">Lavoro</option>
-      </select>
-      <label class="field-label">Data</label>
+      <label class="field-label">Giorno</label>
       <input class="field" id="ev-date" type="date">
-      <label class="checkbox-row"><input type="checkbox" id="ev-multi"> Dura più giorni (viaggio)</label>
-      <div id="ev-enddate-wrap" style="display:none;">
-        <label class="field-label">Fino al</label>
-        <input class="field" id="ev-enddate" type="date">
-      </div>
       <div class="row2" id="ev-times-wrap">
-        <div style="flex:1"><label class="field-label">Inizio</label><input class="field" id="ev-start" type="time"></div>
+        <div style="flex:1"><label class="field-label">Ora (facoltativa)</label><input class="field" id="ev-start" type="time"></div>
         <div style="flex:1"><label class="field-label">Fine</label><input class="field" id="ev-end" type="time"></div>
       </div>
-      <label class="field-label">Luogo (facoltativo)</label>
-      <input class="field" id="ev-location" placeholder="Es. Studio Dr.ssa Conti">
-      <label class="field-label">Note (facoltativo)</label>
-      <input class="field" id="ev-note" placeholder="">
+      <button class="btn-ghost" id="ev-more-btn" type="button" style="margin-top:10px;">Altro ▾ (tipo, luogo, note, più giorni)</button>
+      <div id="ev-more" class="hidden">
+        <label class="field-label">Tipo</label>
+        <select class="field" id="ev-category">
+          <option value="appuntamento">Appuntamento</option>
+          <option value="salute">Visita / Salute</option>
+          <option value="viaggio">Viaggio / Vacanza</option>
+          <option value="scuola">Scuola / attività</option>
+          <option value="famiglia">Famiglia (tutti)</option>
+          <option value="lavoro">Lavoro</option>
+        </select>
+        <label class="checkbox-row"><input type="checkbox" id="ev-multi"> Dura più giorni (viaggio)</label>
+        <div id="ev-enddate-wrap" style="display:none;">
+          <label class="field-label">Fino al</label>
+          <input class="field" id="ev-enddate" type="date">
+        </div>
+        <label class="field-label">Luogo (facoltativo)</label>
+        <input class="field" id="ev-location" placeholder="Es. Studio Dr.ssa Conti">
+        <label class="field-label">Note (facoltativo)</label>
+        <input class="field" id="ev-note" placeholder="">
+      </div>
       <button class="btn-primary" id="ev-save">Salva evento</button>
       <button class="btn-ghost" id="ev-delete" style="margin-top:8px;display:none;color:#e23b5a;border-color:#e23b5a;">Elimina</button>
       <button class="btn-ghost" id="ev-cancel" style="margin-top:8px;">Annulla</button>
