@@ -63,6 +63,8 @@ async function loadSoldiAll(){
   // bollette: nascondi quelle la cui scadenza è passata da più di 30 giorni
   const limite = new Date(Date.now() - 30*86400000).toISOString().slice(0,10);
   soldi.bills = (bills||[]).filter(b => !b.next_due || b.next_due >= limite);
+  // quelle ferme da più di 30 giorni: si vedono solo nel gruppo "Scadute" (per aggiornarle o eliminarle)
+  soldi.oldBills = (bills||[]).filter(b => b.next_due && b.next_due < limite);
   soldi.goals = goals||[];
 }
 
@@ -377,9 +379,10 @@ function billSourceLabel(b){
   const bu=b.budget_id && soldi.budgets.find(x=>x.id===b.budget_id);
   return bu ? `da ${bustaName(bu)}` : '';
 }
+let billOldOpen=false;
 function renderBollette(){
   const wrap=$('sol-billlist'); wrap.innerHTML='';
-  if(soldi.bills.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna scadenza. Tocca + per aggiungere.</div>'; return; }
+  if(soldi.bills.length===0 && !(soldi.oldBills||[]).length){ wrap.innerHTML='<div class="sol-empty">Nessuna scadenza. Tocca + per aggiungere.</div>'; return; }
   const oggi=new Date(); oggi.setHours(0,0,0,0);
   const in7=new Date(oggi); in7.setDate(in7.getDate()+7);
   const fineMese=new Date(oggi.getFullYear(), oggi.getMonth()+1, 0);
@@ -408,6 +411,28 @@ function renderBollette(){
       wrap.appendChild(row);
     });
   });
+  // in fondo: scadute da più di 30 giorni (chiuso di default)
+  const old=soldi.oldBills||[];
+  if(old.length){
+    const h=document.createElement('div'); h.className='mov-month'; h.style.cursor='pointer';
+    h.textContent=`${billOldOpen?'▾':'▸'} Scadute da più di 30 giorni (${old.length})`;
+    h.onclick=()=>{ billOldOpen=!billOldOpen; renderBollette(); };
+    wrap.appendChild(h);
+    if(billOldOpen){
+      const p=document.createElement('div'); p.style.cssText='font-size:12px;color:var(--ink-soft);margin:2px 2px 6px;';
+      p.textContent='Toccale per cambiare la data o eliminarle.';
+      wrap.appendChild(p);
+      old.forEach(b=>{
+        const d=new Date((b.next_due||'')+'T12:00:00');
+        const row=document.createElement('div'); row.className='bill'; row.style.opacity='.75';
+        row.innerHTML=`<div class="bd"><div class="m">${d.toLocaleDateString('it-IT',{month:'short'})}</div><div class="d">${d.getDate()}</div></div>
+          <div class="bill-mid"><div class="bn">${b.is_reminder?'📌 ':''}${b.name}</div><div class="bm">ferma dal ${d.toLocaleDateString('it-IT',{day:'numeric',month:'long'})}</div></div>
+          <div class="bill-right"><div class="ba">${b.amount?eur(b.amount):'—'}</div></div>`;
+        row.onclick=()=>openBillModal(b);
+        wrap.appendChild(row);
+      });
+    }
+  }
 }
 
 // ============================================================

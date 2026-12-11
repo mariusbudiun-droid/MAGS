@@ -16,4 +16,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta51 | 11/12/2026 | d1b9224 | branch `backup-beta51` | anche Bambini fuori dalla scheda Buste; bonifici separati per Alice e Samuel |
 | beta52 | 11/12/2026 | 32d6765 | branch `backup-beta52` | Bambini senza "liberi"; Aggiungi su Alice/Samuel = soldi in arrivo |
 | beta53 | 11/12/2026 | 9f931bd | branch `backup-beta53` | Bambini = solo Alice + Samuel, niente liberi in nessun caso |
-| beta54 | 11/12/2026 | (questo) | – | Scadenze: gruppi settimana/mese/più avanti, pagamento con pulsanti, busta abituale, promemoria (richiede sql/2026-12-11_scadenze.sql) |
+| beta54 | 11/12/2026 | ce83ede | branch `backup-beta54` | Scadenze: gruppi settimana/mese/più avanti, pagamento con pulsanti, busta abituale, promemoria (richiede sql/2026-12-11_scadenze.sql) |
+| beta55 | 11/12/2026 | (questo) | – | Scadenze: gruppo "Scadute da più di 30 giorni" per aggiornarle o eliminarle |
