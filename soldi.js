@@ -79,6 +79,8 @@ function renderPanoramica(){
   const inBuste = soldi.budgets.reduce((s,b)=>s + (+b.balance||0), 0);
   const total = inConti + inBuste;
   $('sol-total').textContent = eur(total);
+  if($('sol-free')) $('sol-free').textContent = eur(inConti);
+  if($('sol-inbuste')) $('sol-inbuste').textContent = eur(inBuste);
   const tm = thisMonthTx();
   const isCorrezione = t => (t.description||'').startsWith('Correzione saldo');
   const inc = tm.filter(t=>t.kind==='entrata' && !isCorrezione(t)).reduce((s,t)=>s+(+t.amount||0),0);
@@ -179,7 +181,7 @@ function renderBudget(){
       item.innerHTML=`<div class="bh"><span>${bustaIcon(b)} ${bustaName(b)}</span>
         <span class="amt" style="${sforata?'color:#e23b5a':''}">${eur(bal)} <span style="color:var(--ink-soft);font-weight:600">${isAccantonamento(b)?'da parte':'disp.'}</span></span></div>
         <div class="bar"><i style="width:${pct}%;background:${(!isAccantonamento(b)&&bal<=0)?'#e23b5a':col}"></i></div>
-        <div class="bsub">${sub} · tocca per gestire</div>`;
+        <div class="bsub">${sub}${(()=>{ const a=bustaAvviso(b); return a?` · ${a.badge}`:''; })()}</div>`;
       item.style.cursor='pointer';
       item.onclick=()=>openBustaDetail(b);
       wrap.appendChild(item);
@@ -221,16 +223,33 @@ function openBustaDetail(b){
       list.appendChild(row);
     });
   }
+  // avviso: sforata spesso / avanza sempre
+  const av=bustaAvviso(b), avw=$('busta-avviso');
+  if(av){
+    avw.innerHTML=`<div class="card" style="padding:12px 14px;margin-top:12px;font-size:13px;">${av.badge} ${av.testo}
+      <button class="btn-ghost" id="busta-avviso-ok" style="margin-top:8px;">Imposta ${eur(av.nuovo)}</button></div>`;
+    $('busta-avviso-ok').onclick=async ()=>{
+      const { error } = await sb.from('budgets').update({ monthly_limit:av.nuovo }).eq('id', b.id);
+      if(error){ alert('Errore: '+error.message); return; }
+      $('busta-modal').classList.add('hidden');
+      await loadSoldiAll(); renderBudget();
+    };
+  } else avw.innerHTML='';
   $('busta-modal').classList.remove('hidden');
 }
 $('busta-close').addEventListener('click', ()=>$('busta-modal').classList.add('hidden'));
-$('busta-manage').addEventListener('click', ()=>{ $('busta-modal').classList.add('hidden'); if(currentBusta) manageBusta(currentBusta); });
+const bustaAction=(opt)=>()=>{ $('busta-modal').classList.add('hidden'); if(currentBusta) manageBusta(currentBusta, opt); };
+$('busta-add').addEventListener('click', bustaAction('1'));
+$('busta-take').addEventListener('click', bustaAction('2'));
+$('busta-del').addEventListener('click', bustaAction('4'));
+$('busta-fix').addEventListener('click', bustaAction('5'));
+$('busta-edit').addEventListener('click', ()=>{ $('busta-modal').classList.add('hidden'); if(currentBusta) openBudgetEdit(currentBusta); });
 
-async function manageBusta(b){
+async function manageBusta(b, forced){
   const c=catById(b.category_id);
   const bal=+b.balance||0;
   const nome=bustaName(b);
-  const scelta = await numPrompt(
+  const scelta = forced!=null ? forced : await numPrompt(
     `Busta "${nome}" — dentro ci sono ${eur(bal)} (budget ${eur(+b.monthly_limit||0)}).\n\n`+
     `Scrivi il NUMERO dell'azione:\n`+
     `1 — Aggiungi soldi dal conto\n`+
@@ -275,6 +294,7 @@ async function manageBusta(b){
       alert(`Busta "${nome}" azzerata. Budget impostato a ${eur(nuovo)}.\nUsa "Aggiungi soldi" per riempirla.`);
 
     } else if(opt==='4'){
+      if(bal<=0 && !confirm(`Eliminare la busta "${nome}"?`)) return;
       // ELIMINA: chiedi dove vanno i soldi rimasti
       let dest='3';
       if(bal>0){
@@ -552,6 +572,7 @@ async function syncBalancesFromLedger(){
 async function allineaSaldi(){
   if(!confirm('Allineare i movimenti ai saldi attuali?\n\nCrea dei movimenti "Allineamento iniziale" così i saldi diventano ricostruibili dai movimenti, senza cambiare i numeri che vedi ora. Va fatto una volta sola (rifarlo non fa danni).')) return;
   try{
+    await loadSoldiAll();
     const hid=state.household.id, today=new Date().toISOString().slice(0,10);
     const txs = await fetchAllTransactions();
     const { acc, bud } = computeLedgerBalances(txs);
@@ -573,6 +594,7 @@ async function allineaSaldi(){
 const _allineaBtn=$('sol-allinea'); if(_allineaBtn) _allineaBtn.addEventListener('click', allineaSaldi);
 
 async function recalcAllBalances(){
+  await loadSoldiAll();
   let accSum, budSum;
   try{
     const txs = await fetchAllTransactions();
@@ -599,6 +621,7 @@ const _recalcBtn=$('sol-recalc'); if(_recalcBtn) _recalcBtn.addEventListener('cl
 // AZZERA E RIPARTI: cancella tutti i movimenti, azzera le buste, imposta i saldi conti reali.
 // Restano conti, buste, categorie e scadenze.
 async function resetSoldi(){
+  await loadSoldiAll();
   if(!confirm('⚠️ AZZERARE tutti i movimenti?\n\nCancella TUTTE le transazioni (entrate, uscite, giroconti) e azzera le buste. Restano conti, buste, categorie e scadenze.\n\nQuesta azione NON si può annullare.')) return;
   if(!confirm('Ultima conferma: vuoi davvero cancellare tutti i movimenti e ripartire da zero?')) return;
   try{
@@ -976,7 +999,33 @@ function budgetKindUI(){
   $('budget-fill-label').textContent = acc ? 'Metti subito la prima quota dal conto' : 'Riempi subito dal conto';
 }
 $('budget-kind').addEventListener('change', budgetKindUI);
-$('sol-add-budget').addEventListener('click', ()=>{ $('budget-kind').value='mensile'; $('budget-target').value=''; $('budget-fill').checked=true; budgetKindUI(); });
+let editingBudget=null;
+$('sol-add-budget').addEventListener('click', ()=>{
+  editingBudget=null;
+  $('budget-modal-title').textContent='Nuova busta'; $('budget-save').textContent='Crea busta';
+  $('budget-fill-row').style.display='';
+  $('budget-kind').value='mensile'; $('budget-target').value=''; $('budget-fill').checked=true; budgetKindUI();
+});
+// modifica di una busta esistente (stesso modulo della creazione)
+function openBudgetEdit(b){
+  editingBudget=b.id;
+  budgetEmoji=bustaIcon(b);
+  $('budget-modal-title').textContent='Modifica busta'; $('budget-save').textContent='Salva';
+  $('budget-name').value=bustaName(b);
+  $('budget-limit').value=String(+b.monthly_limit||0).replace('.',',');
+  $('budget-kind').value=isAccantonamento(b)?'accantonamento':'mensile';
+  $('budget-target').value=b.target_amount?String(b.target_amount).replace('.',','):'';
+  $('budget-fill-row').style.display='none';
+  const ep=$('budget-emoji');
+  const emos=BUDGET_EMOJIS.includes(budgetEmoji)?BUDGET_EMOJIS:[budgetEmoji,...BUDGET_EMOJIS];
+  ep.innerHTML = emos.map(e=>`<span class="emo${e===budgetEmoji?' on':''}" data-e="${e}">${e}</span>`).join('');
+  ep.querySelectorAll('.emo').forEach(el=>{
+    el.onclick=()=>{ ep.querySelectorAll('.emo').forEach(x=>x.classList.remove('on')); el.classList.add('on'); budgetEmoji=el.dataset.e; };
+  });
+  budgetKindUI();
+  clearError('budget-error');
+  $('budget-modal').classList.remove('hidden');
+}
 
 $('budget-save').addEventListener('click', async ()=>{
   clearError('budget-error');
@@ -988,7 +1037,14 @@ $('budget-save').addEventListener('click', async ()=>{
   const fill=$('budget-fill').checked;
   if(!name){ showError('budget-error','Dai un nome alla busta.'); return; }
   if(!(limit>0)){ showError('budget-error','Inserisci l\'importo.'); return; }
-  if(soldi.budgets.some(b=>bustaName(b).toLowerCase()===name.toLowerCase())){ showError('budget-error','Esiste già una busta con questo nome.'); return; }
+  if(soldi.budgets.some(b=>b.id!==editingBudget && bustaName(b).toLowerCase()===name.toLowerCase())){ showError('budget-error','Esiste già una busta con questo nome.'); return; }
+  if(editingBudget){
+    const { error } = await sb.from('budgets').update({ name, icon:budgetEmoji, kind, monthly_limit:limit, target_amount:target }).eq('id', editingBudget);
+    if(error){ showError('budget-error','Errore: '+error.message); return; }
+    $('budget-modal').classList.add('hidden');
+    await loadSoldiAll(); renderBudget(); renderPanoramica();
+    return;
+  }
   const hid=state.household.id;
   const corrente=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
   const btn=$('budget-save'); btn.disabled=true;
@@ -1112,3 +1168,207 @@ $('stip-account').addEventListener('change', renderStipRiepilogo);
 $('stip-save').addEventListener('click', saveStipendio);
 $('stip-cancel').addEventListener('click', ()=>$('stip-modal').classList.add('hidden'));
 $('stip-modal').addEventListener('click', e=>{ if(e.target.id==='stip-modal') $('stip-modal').classList.add('hidden'); });
+
+// ============================================================
+// AVVISI BUSTE: sforata 2 mesi di fila → alzare; avanza sempre → abbassare
+// (calcolati dai movimenti dei mesi chiusi, solo per le buste del mese)
+// ============================================================
+function meseKey(off){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-off); return d.toISOString().slice(0,7); }
+function spesoBustaMese(b, ym){
+  return soldi.transactions.filter(t=>t.kind==='uscita' && t.from_budget===b.id && (t.tx_date||'').slice(0,7)===ym && !(t.description||'').startsWith('Correzione saldo'))
+    .reduce((s,t)=>s+(+t.amount||0),0);
+}
+function bustaAttivaNelMese(b, ym){ return soldi.transactions.some(t=>(t.from_budget===b.id||t.to_budget===b.id) && (t.tx_date||'').slice(0,7)===ym); }
+function arrotonda10(n){ return Math.ceil(n/10)*10; }
+function bustaAvviso(b){
+  if(!b || isAccantonamento(b)) return null;
+  const limit=+b.monthly_limit||0; if(!(limit>0)) return null;
+  const m1=meseKey(1), m2=meseKey(2), m3=meseKey(3);
+  // sforata gli ultimi 2 mesi chiusi
+  if([m1,m2].every(m=>bustaAttivaNelMese(b,m))){
+    const s1=spesoBustaMese(b,m1), s2=spesoBustaMese(b,m2);
+    if(s1>limit && s2>limit){
+      const nuovo=arrotonda10((s1+s2)/2);
+      return { badge:'📈 sforata 2 mesi', testo:`Negli ultimi due mesi hai speso in media ${eur((s1+s2)/2)} su ${eur(limit)}. Alzarla?`, nuovo };
+    }
+  }
+  // avanza sempre: ultimi 3 mesi chiusi, speso sempre ≤ 75%
+  if([m1,m2,m3].every(m=>bustaAttivaNelMese(b,m))){
+    const sp=[m1,m2,m3].map(m=>spesoBustaMese(b,m));
+    if(sp.every(x=>x<=limit*0.75)){
+      const max=Math.max(...sp); const nuovo=arrotonda10(Math.max(max, 10));
+      if(nuovo<limit) return { badge:'💤 avanza sempre', testo:`Negli ultimi tre mesi non hai mai speso più di ${eur(max)} su ${eur(limit)}. Abbassarla?`, nuovo };
+    }
+  }
+  return null;
+}
+
+// ============================================================
+// + SPESA: importo → busta → salva (anche divisa su più buste)
+// ============================================================
+let spSel=null;      // busta scelta (id) oppure 'conto'
+let spSplit=false;   // modalità divisa
+function spIsDetraibile(b){ return !!b && /medic|farmac|salute/i.test(bustaName(b)); }
+function spBustaOptions(sel){
+  const accs=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
+  return soldi.budgets.map(b=>`<option value="${b.id}"${String(b.id)===String(sel)?' selected':''}>${bustaIcon(b)} ${bustaName(b)} (${eur(b.balance)})</option>`).join('')
+    + (accs?`<option value="conto"${sel==='conto'?' selected':''}>🏦 Dal conto, senza busta</option>`:'');
+}
+function renderSpBuste(){
+  const wrap=$('qs-buste'); wrap.innerHTML='';
+  const items=[...soldi.budgets.map(b=>({ id:String(b.id), label:`${bustaIcon(b)} ${bustaName(b)}`, sub:eur(b.balance), neg:(+b.balance||0)<0 })), { id:'conto', label:'🏦 Senza busta', sub:'dal conto', neg:false }];
+  items.forEach(it=>{
+    const p=document.createElement('div');
+    p.className='listpill'+(spSel===it.id?' on':'');
+    p.style.cssText='display:flex;flex-direction:column;align-items:flex-start;line-height:1.25;';
+    p.innerHTML=`<span>${it.label}</span><span style="font-family:var(--mono);font-size:11px;opacity:.85;${it.neg&&spSel!==it.id?'color:#e23b5a;':''}">${it.sub}</span>`;
+    p.onclick=()=>{
+      spSel=it.id; renderSpBuste();
+      const b=soldi.budgets.find(x=>String(x.id)===it.id);
+      $('qs-detraibile').checked=spIsDetraibile(b);
+    };
+    wrap.appendChild(p);
+  });
+}
+function addSplitRow(sel, amt){
+  const row=document.createElement('div');
+  row.className='sp-row'; row.style.cssText='display:flex;gap:8px;margin-bottom:6px;';
+  row.innerHTML=`<select class="field sp-row-bud" style="flex:1;min-width:0;">${spBustaOptions(sel)}</select>
+    <input class="field sp-row-amt" type="text" inputmode="decimal" placeholder="0,00" value="${amt||''}" style="width:90px;flex:none;text-align:right;">
+    <button class="del" style="flex:none;background:none;border:none;font-size:20px;color:var(--ink-soft);">×</button>`;
+  row.querySelector('.del').onclick=()=>{ row.remove(); renderSplitTot(); };
+  row.querySelector('.sp-row-amt').addEventListener('input', renderSplitTot);
+  $('qs-split').appendChild(row);
+}
+function splitRows(){
+  return [...document.querySelectorAll('#qs-split .sp-row')].map(r=>({ sel:r.querySelector('.sp-row-bud').value, amt:Math.round(stipNum(r.querySelector('.sp-row-amt').value)*100)/100 }));
+}
+function renderSplitTot(){
+  const tot=stipNum($('qs-amount').value);
+  const somma=splitRows().reduce((s,r)=>s+r.amt,0);
+  const resto=Math.round((tot-somma)*100)/100;
+  $('qs-split-tot').innerHTML = resto===0 ? '✓ Divisa tutta' : (resto>0?`Mancano da dividere ${eur(resto)}`:`<span style="color:#e23b5a">Hai diviso ${eur(-resto)} in più</span>`);
+}
+function setSplitMode(on){
+  spSplit=on;
+  $('qs-split-wrap').style.display=on?'block':'none';
+  $('qs-buste').style.display=on?'none':'flex';
+  $('qs-split-toggle').textContent=on?'← Una busta sola':'➗ Dividi su più buste';
+  if(on && !document.querySelector('#qs-split .sp-row')){
+    const first=spSel || String(soldi.budgets[0]?.id||'conto');
+    addSplitRow(first, $('qs-amount').value);
+    const second=soldi.budgets.find(b=>String(b.id)!==first);
+    addSplitRow(second?String(second.id):'conto', '');
+  }
+  if(on) renderSplitTot();
+}
+async function openSpesa(){
+  await loadSoldiAll();
+  spSel=null; $('qs-amount').value=''; $('qs-desc').value=''; $('qs-detraibile').checked=false;
+  $('qs-date').value=new Date().toISOString().slice(0,10);
+  $('qs-split').innerHTML=''; setSplitMode(false);
+  renderSpBuste(); clearError('qs-error');
+  $('qspesa-modal').classList.remove('hidden');
+  setTimeout(()=>{ try{ $('qs-amount').focus(); }catch(e){} }, 80);
+}
+async function saveSpesa(){
+  clearError('qs-error');
+  const tot=Math.round(stipNum($('qs-amount').value)*100)/100;
+  if(!(tot>0)){ showError('qs-error','Scrivi quanto hai speso.'); return; }
+  let parti;
+  if(spSplit){
+    parti=splitRows().filter(r=>r.amt>0);
+    const somma=Math.round(parti.reduce((s,r)=>s+r.amt,0)*100)/100;
+    if(!parti.length){ showError('qs-error','Scrivi gli importi delle buste.'); return; }
+    if(somma!==tot){ showError('qs-error',`La divisione (${eur(somma)}) non torna con il totale (${eur(tot)}).`); return; }
+  } else {
+    if(!spSel){ showError('qs-error','Tocca la busta da cui esce la spesa.'); return; }
+    parti=[{ sel:spSel, amt:tot }];
+  }
+  const hid=state.household.id, me=state.me?state.me.id:null;
+  const data=$('qs-date').value||new Date().toISOString().slice(0,10);
+  const desc=$('qs-desc').value.trim()||null;
+  const detr=$('qs-detraibile').checked;
+  const conto=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
+  const rows=parti.map(p=>{
+    const r={ household_id:hid, kind:'uscita', amount:p.amt, description:desc||null, tx_date:data, member_id:me, detraibile:detr };
+    if(p.sel==='conto') r.account_id=conto?conto.id:null; else r.from_budget=(soldi.budgets.find(b=>String(b.id)===String(p.sel))||{}).id;
+    if(!desc){ const b=soldi.budgets.find(x=>String(x.id)===String(p.sel)); r.description = b?`Spesa ${bustaName(b)}`:'Spesa'; }
+    return r;
+  });
+  const btn=$('qs-save'); btn.disabled=true; btn.textContent='Salvataggio…';
+  try{
+    const { error } = await sbRetry(()=>sb.from('transactions').insert(rows));
+    if(error) throw error;
+    await syncBalancesFromLedger();
+    $('qspesa-modal').classList.add('hidden');
+    await openSoldi();
+    if(typeof reloadBalances==='function') await reloadBalances();
+    // buste andate in rosso → proponi come coprire
+    const rosse=[...new Set(rows.filter(r=>r.from_budget).map(r=>r.from_budget))]
+      .map(id=>soldi.budgets.find(b=>b.id===id)).filter(b=>b && (+b.balance||0)<0);
+    for(const b of rosse) await offriCopertura(b);
+  }catch(err){ showError('qs-error','Errore: '+(err.message||err)); }
+  btn.disabled=false; btn.textContent='Salva spesa';
+}
+// busta in rosso: coprire con i soldi liberi del conto o con i risparmi?
+function offriCopertura(b){
+  return new Promise(resolve=>{
+    const manca=Math.round(-(+b.balance||0)*100)/100;
+    $('cover-title').textContent=`${bustaIcon(b)} ${bustaName(b)} è sotto di ${eur(manca)}`;
+    $('cover-msg').textContent='Vuoi coprire la differenza?';
+    const wrap=$('cover-buttons'); wrap.innerHTML='';
+    const fine=()=>{ $('cover-modal').classList.add('hidden'); resolve(); };
+    soldi.accounts.forEach(a=>{
+      const btn=document.createElement('button'); btn.className='btn-primary'; btn.style.marginTop='10px';
+      btn.textContent=`Copri con ${a.kind==='risparmi'?'i ':'i soldi liberi del '}${a.name} (${eur(a.balance)})`;
+      btn.onclick=async ()=>{
+        btn.disabled=true;
+        try{
+          const { error } = await sbRetry(()=>sb.from('transactions').insert({ household_id:state.household.id, kind:'giroconto', amount:manca, from_account:a.id, to_budget:b.id, description:`Copertura busta ${bustaName(b)}`, tx_date:new Date().toISOString().slice(0,10), member_id:state.me?state.me.id:null }));
+          if(error) throw error;
+          await syncBalancesFromLedger(); await openSoldi();
+        }catch(err){ alert('Errore: '+(err.message||err)); }
+        fine();
+      };
+      wrap.appendChild(btn);
+    });
+    $('cover-skip').onclick=fine;
+    $('cover-modal').classList.remove('hidden');
+  });
+}
+$('sol-spesa').addEventListener('click', openSpesa);
+$('qs-save').addEventListener('click', saveSpesa);
+$('qs-cancel').addEventListener('click', ()=>$('qspesa-modal').classList.add('hidden'));
+$('qspesa-modal').addEventListener('click', e=>{ if(e.target.id==='qspesa-modal') $('qspesa-modal').classList.add('hidden'); });
+$('qs-split-toggle').addEventListener('click', ()=>setSplitMode(!spSplit));
+$('qs-split-add').addEventListener('click', ()=>{ addSplitRow(String(soldi.budgets[0]?.id||'conto'), ''); renderSplitTot(); });
+$('qs-amount').addEventListener('input', ()=>{ if(spSplit) renderSplitTot(); });
+
+// ============================================================
+// CORREGGI SALDO DI UN CONTO (Impostazioni › avanzate)
+// registra la differenza come movimento "Correzione saldo"
+// ============================================================
+async function correggiSaldoConto(){
+  await loadSoldiAll();
+  if(!soldi.accounts.length){ alert('Nessun conto.'); return; }
+  let acc=soldi.accounts[0];
+  if(soldi.accounts.length>1){
+    const menu=soldi.accounts.map((a,i)=>`${i+1}. ${a.name} (${eur(a.balance)})`).join('\n');
+    const pick=await numPrompt(`Quale conto vuoi correggere?\n\n${menu}`, '1', { integer:true });
+    if(pick===null) return;
+    acc=soldi.accounts[parseInt(pick,10)-1]; if(!acc){ alert('Scelta non valida.'); return; }
+  }
+  const raw=await numPrompt(`Saldo vero di "${acc.name}" adesso (quello della banca, meno i soldi che sono nelle buste)? €\n\nIn MAGS ora risulta ${eur(acc.balance)}.`, String(+acc.balance||0));
+  if(raw===null) return;
+  const nuovo=stipNum(raw);
+  const delta=Math.round((nuovo-(+acc.balance||0))*100)/100;
+  if(delta===0){ alert('Il saldo è già giusto.'); return; }
+  try{
+    const { error } = await sbRetry(()=>sb.from('transactions').insert({ household_id:state.household.id, kind:delta>0?'entrata':'uscita', amount:Math.abs(delta), account_id:acc.id, description:`Correzione saldo ${acc.name}`, tx_date:new Date().toISOString().slice(0,10), member_id:state.me?state.me.id:null }));
+    if(error) throw error;
+    await syncBalancesFromLedger(); await openSoldi();
+    alert(`✓ ${acc.name} corretto a ${eur(nuovo)}.`);
+  }catch(err){ alert('Errore: '+(err.message||err)); }
+}
+{ const _cc=$('sol-correggi-conto'); if(_cc) _cc.addEventListener('click', correggiSaldoConto); }

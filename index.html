@@ -149,6 +149,12 @@
       <label class="field-label" style="margin-top:18px;">Backup</label>
       <button class="btn-ghost" id="settings-export" style="margin-top:4px;">⬇︎ Esporta backup completo (JSON)</button>
       <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Copia di sicurezza di tutta la famiglia: soldi, membri, calendario, liste e menù. Salvala su File o inviala a te stesso.</p>
+      <label class="field-label" style="margin-top:18px;">Soldi · strumenti avanzati</label>
+      <p class="placeholder-text" style="font-size:11px;margin-top:2px;">Da usare solo se il saldo non torna. Prima esporta il backup.</p>
+      <button class="btn-ghost" id="sol-correggi-conto" style="margin-top:4px;">✎ Correggi saldo di un conto</button>
+      <button class="btn-ghost" id="sol-recalc" style="margin-top:8px;">↻ Ricalcola saldi dai movimenti</button>
+      <button class="btn-ghost" id="sol-allinea" style="margin-top:8px;">✓ Allinea saldi ai movimenti</button>
+      <button class="btn-ghost" id="sol-reset" style="margin-top:8px;color:#e23b5a;border-color:#e23b5a;">⚠︎ Azzera e riparti</button>
       <button class="btn-ghost" id="btn-logout" style="margin-top:22px;">Esci</button>
       <button class="btn-ghost" id="settings-close" style="margin-top:8px;">Chiudi</button>
       <div class="version-tag" id="version-tag">MAGS</div>
@@ -272,27 +278,28 @@
       <header class="greet"><div class="kick">Soldi</div><h1>Finanze <span class="nm">famiglia</span></h1></header>
 
       <div class="subnav" id="soldi-subnav">
-        <div class="s on" data-s="sol-pan">Panoramica</div>
+        <div class="s on" data-s="sol-pan">Buste</div>
         <div class="s" data-s="sol-mov">Movimenti</div>
-        <div class="s" data-s="sol-bol">Bollette</div>
-        <div class="s" data-s="sol-obi">Obiettivi</div>
+        <div class="s" data-s="sol-bol">Scadenze</div>
       </div>
 
       <div class="sub on" id="sol-pan">
         <div class="balance" id="sol-balance">
-          <div class="l">Saldo totale famiglia</div>
+          <div class="l">Totale famiglia</div>
           <div class="big" id="sol-total">€ 0</div>
-          <div class="bsub"><span>Entrate mese <b id="sol-in">€ 0</b></span><span>Uscite <b id="sol-out">€ 0</b></span></div>
+          <div class="bsub"><span>Liberi sul conto <b id="sol-free">€ 0</b></span><span>Nelle buste <b id="sol-inbuste">€ 0</b></span></div>
         </div>
-        <button class="btn-primary" id="sol-stipendio" style="margin-top:14px;">💶 È arrivato lo stipendio</button>
-        <div class="sec-row"><h2>Spese del mese per busta</h2></div>
-        <div class="card" id="sol-bycat" style="padding:6px 16px;"></div>
-        <div class="sec-row"><h2>Conti</h2><button class="editbtn" id="sol-recalc">↻ Ricalcola</button></div>
-        <div class="card" id="sol-accountlist" style="padding:6px 16px;"></div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn-primary" id="sol-spesa" style="flex:2;margin-top:14px;">＋ Spesa</button>
+          <button class="btn-ghost" id="sol-stipendio" style="flex:1;margin-top:14px;">💶 Stipendio</button>
+        </div>
         <div class="sec-row"><h2>Buste</h2><button class="editbtn" id="sol-add-budget">+ Nuova</button></div>
         <div class="card" id="sol-budgetlist" style="padding:16px;"></div>
-        <button class="btn-ghost" id="sol-allinea" style="margin-top:18px;">✓ Allinea saldi ai movimenti</button>
-        <button class="btn-ghost" id="sol-reset" style="margin-top:8px;color:#e23b5a;border-color:#e23b5a;">⚠︎ Azzera e riparti</button>
+        <div class="sec-row"><h2>Conti</h2></div>
+        <div class="card" id="sol-accountlist" style="padding:6px 16px;"></div>
+        <div class="sec-row"><h2>Spese del mese per busta</h2></div>
+        <div class="card" id="sol-bycat" style="padding:6px 16px;"></div>
+        <span id="sol-in" hidden></span><span id="sol-out" hidden></span>
       </div>
 
       <div class="sub" id="sol-mov">
@@ -604,9 +611,18 @@
     <div class="modal-card">
       <h2 class="modal-title" id="busta-title">Busta</h2>
       <div id="busta-head"></div>
+      <div id="busta-avviso"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="btn-ghost" id="busta-add" style="flex:1;margin-top:0;">＋ Aggiungi</button>
+        <button class="btn-ghost" id="busta-take" style="flex:1;margin-top:0;">− Rimetti nel conto</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="btn-ghost" id="busta-edit" style="flex:1;margin-top:0;">✏️ Modifica</button>
+        <button class="btn-ghost" id="busta-del" style="flex:1;margin-top:0;color:#e23b5a;border-color:#e23b5a;">🗑 Elimina</button>
+      </div>
       <label class="field-label" style="margin-top:14px;">Movimenti</label>
       <div id="busta-txlist" class="busta-txlist"></div>
-      <button class="btn-primary" id="busta-manage" style="margin-top:14px;">Gestisci busta</button>
+      <button class="btn-ghost" id="busta-fix" style="margin-top:12px;border:none;font-size:12px;">Correggi saldo della busta</button>
       <button class="btn-ghost" id="busta-close" style="margin-top:8px;">Chiudi</button>
     </div>
   </div>
@@ -643,10 +659,46 @@
     </div>
   </div>
 
+  <!-- Modal spesa veloce -->
+  <div class="modal hidden" id="qspesa-modal">
+    <div class="modal-card">
+      <h2 class="modal-title">＋ Spesa</h2>
+      <label class="field-label">Quanto €</label>
+      <input class="field" id="qs-amount" type="text" inputmode="decimal" placeholder="0,00">
+      <label class="field-label">Da quale busta</label>
+      <div class="listpills" id="qs-buste" style="flex-wrap:wrap;overflow:visible;"></div>
+      <div id="qs-split-wrap" style="display:none;">
+        <label class="field-label">Divisa su più buste</label>
+        <div id="qs-split"></div>
+        <button class="btn-ghost" id="qs-split-add" style="margin-top:6px;border-style:dashed;">＋ Altra busta</button>
+        <div id="qs-split-tot" style="font-size:12px;color:var(--ink-soft);margin-top:6px;"></div>
+      </div>
+      <button class="btn-ghost" id="qs-split-toggle" style="margin-top:8px;border:none;">➗ Dividi su più buste</button>
+      <label class="field-label">Cosa (facoltativo)</label>
+      <input class="field" id="qs-desc" placeholder="Es. Conad, farmacia, benzina">
+      <label class="checkbox-row"><input type="checkbox" id="qs-detraibile"> Detraibile (scontrino per il 730)</label>
+      <label class="field-label">Data</label>
+      <input class="field" id="qs-date" type="date">
+      <button class="btn-primary" id="qs-save">Salva spesa</button>
+      <button class="btn-ghost" id="qs-cancel" style="margin-top:8px;">Annulla</button>
+      <p class="auth-error hidden" id="qs-error"></p>
+    </div>
+  </div>
+
+  <!-- Modal busta sforata -->
+  <div class="modal hidden" id="cover-modal">
+    <div class="modal-card">
+      <h2 class="modal-title" id="cover-title">Busta sforata</h2>
+      <p id="cover-msg" style="font-size:14px;"></p>
+      <div id="cover-buttons"></div>
+      <button class="btn-ghost" id="cover-skip" style="margin-top:8px;">Lascia in rosso</button>
+    </div>
+  </div>
+
   <!-- Modal budget -->
   <div class="modal hidden" id="budget-modal">
     <div class="modal-card">
-      <h2 class="modal-title">Nuova busta</h2>
+      <h2 class="modal-title" id="budget-modal-title">Nuova busta</h2>
       <label class="field-label">Nome busta</label>
       <input class="field" id="budget-name" placeholder="Es. Spesa, Bollette, Benzina">
       <label class="field-label">Emoji</label>
@@ -662,7 +714,7 @@
         <label class="field-label">Traguardo € (facoltativo)</label>
         <input class="field" id="budget-target" type="text" inputmode="decimal" placeholder="es. 3000">
       </div>
-      <label class="checkbox-row"><input type="checkbox" id="budget-fill" checked> <span id="budget-fill-label">Riempi subito dal conto</span></label>
+      <label class="checkbox-row" id="budget-fill-row"><input type="checkbox" id="budget-fill" checked> <span id="budget-fill-label">Riempi subito dal conto</span></label>
       <button class="btn-primary" id="budget-save">Crea busta</button>
       <button class="btn-ghost" id="budget-cancel" style="margin-top:8px;">Annulla</button>
       <p class="auth-error hidden" id="budget-error"></p>
