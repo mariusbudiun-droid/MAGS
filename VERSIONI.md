@@ -10,4 +10,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta45 | 11/12/2026 | c06cf6b | – | pulsante Stipendio con ricarica buste |
 | beta46 | 11/12/2026 | 6e66213 | branch `backup-beta46` | protezione: mai saldi azzerati se non trova movimenti |
 | beta47 | 11/12/2026 | efa97f0 | branch `backup-beta47` | buste senza categorie (richiede sql/2026-12-11_buste.sql) |
-| beta48 | 11/12/2026 | (questo) | – | pagina Buste: + Spesa (anche divisa), avvisi, copertura busta in rosso, strumenti in Impostazioni |
+| beta48 | 11/12/2026 | fb3ed47 | branch `backup-beta48` | pagina Buste: + Spesa (anche divisa), avvisi, copertura busta in rosso, strumenti in Impostazioni |
+| beta49 | 11/12/2026 | (questo) | – | accantonamenti dentro i conti (Risparmi, Bambini), bonifici allo stipendio (richiede sql/2026-12-11_conti_accantonamenti.sql) |

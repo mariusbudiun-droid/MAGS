@@ -68,6 +68,10 @@ function bustaName(b){ if(!b) return 'Busta'; if(b.name) return b.name; const c=
 function bustaIcon(b){ if(!b) return '🧧'; if(b.icon) return b.icon; const c=catById(b.category_id); return (c&&c.icon)||'🧧'; }
 function bustaColor(b){ const i=soldi.budgets.findIndex(x=>x.id===(b&&b.id)); return CAT_PALETTE[(i<0?0:i)%CAT_PALETTE.length]; }
 function isAccantonamento(b){ return !!b && b.kind==='accantonamento'; }
+// conto a cui appartiene una busta (vuoto = conto comune)
+function contoComune(){ return soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0]; }
+function contoDiBusta(b){ return (b && b.account_id && soldi.accounts.find(a=>a.id===b.account_id)) || contoComune(); }
+function busteDelConto(a){ const com=contoComune(); return soldi.budgets.filter(b=>{ const c=contoDiBusta(b); return c && a && c.id===a.id; }); }
 function thisMonthTx(){
   const ym = new Date().toISOString().slice(0,7);
   return soldi.transactions.filter(t=> (t.tx_date||'').slice(0,7)===ym );
@@ -153,10 +157,14 @@ function renderMovimenti(){
 function renderBudget(){
   const wrap=$('sol-budgetlist'); wrap.innerHTML='';
   if(soldi.budgets.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna busta. Tocca + Nuova per crearne una.</div>'; return; }
-  const gruppi=[
-    ['Del mese', soldi.budgets.filter(b=>!isAccantonamento(b))],
-    ['Accantonamenti', soldi.budgets.filter(isAccantonamento)],
-  ].filter(g=>g[1].length);
+  const gruppi=[['Del mese', soldi.budgets.filter(b=>!isAccantonamento(b))]];
+  soldi.accounts.forEach(a=>{
+    const acc=soldi.budgets.filter(b=>isAccantonamento(b) && contoDiBusta(b)?.id===a.id);
+    if(acc.length) gruppi.push([a.kind==='comune'?'Accantonamenti':`${a.icon||'🏦'} ${a.name}`, acc]);
+  });
+  const restanti=soldi.budgets.filter(b=>isAccantonamento(b) && !contoDiBusta(b));
+  if(restanti.length) gruppi.push(['Accantonamenti', restanti]);
+  for(let k=gruppi.length-1;k>=0;k--) if(!gruppi[k][1].length) gruppi.splice(k,1);
   gruppi.forEach(([titolo,lista],gi)=>{
     if(gruppi.length>1){
       const h=document.createElement('div'); h.className='mov-month'; h.textContent=titolo;
@@ -259,21 +267,21 @@ async function manageBusta(b, forced){
     `5 — Correggi saldo (senza toccare il conto)`
   );
   if(scelta===null) return;
-  const corrente=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
+  const corrente=contoDiBusta(b);
   const risparmi=soldi.accounts.find(a=>a.kind==='risparmi');
   const hid=state.household.id;
   const opt=scelta.trim();
 
   try{
     if(opt==='1'){
-      const amt=parseFloat((await numPrompt('Quanto aggiungere dal conto comune? (€)','0')||'0').replace(',','.'));
+      const amt=parseFloat((await numPrompt(`Quanto spostare dai soldi liberi di ${corrente?corrente.name:'conto'} dentro "${nome}"? (€)`,'0')||'0').replace(',','.'));
       if(!(amt>0)) return;
       await sb.from('budgets').update({ balance:bal+amt }).eq('id', b.id);
       if(corrente){ await sb.from('accounts').update({ balance:(+corrente.balance||0)-amt }).eq('id', corrente.id);
         await sb.from('transactions').insert({ household_id:hid, kind:'giroconto', amount:amt, from_account:corrente.id, to_budget:b.id, description:`Aggiunta busta ${nome}`, tx_date:new Date().toISOString().slice(0,10), member_id:state.me?state.me.id:null }); }
 
     } else if(opt==='2'){
-      const amt=parseFloat((await numPrompt('Quanto togliere e rimettere nel conto? (€)','0')||'0').replace(',','.'));
+      const amt=parseFloat((await numPrompt(`Quanto togliere da "${nome}" e rimettere nei liberi di ${corrente?corrente.name:'conto'}? (€)`,'0')||'0').replace(',','.'));
       if(!(amt>0)) return;
       const tolto=Math.min(amt, bal);
       await sb.from('budgets').update({ balance:bal-tolto }).eq('id', b.id);
@@ -506,10 +514,16 @@ function renderObiettivi(){
 function renderConti(){
   const wrap=$('sol-accountlist'); wrap.innerHTML='';
   soldi.accounts.forEach(a=>{
+    const buste=busteDelConto(a);
+    const inBuste=buste.reduce((s,b)=>s+(+b.balance||0),0);
+    const totale=(+a.balance||0)+inBuste;
+    let dett;
+    if(a.kind==='comune') dett=`liberi ${eur(a.balance)} · nelle buste ${eur(inBuste)}`;
+    else dett=[`liberi ${eur(a.balance)}`, ...buste.map(b=>`${bustaIcon(b)} ${bustaName(b)} ${eur(b.balance)}`)].join(' · ');
     const row=document.createElement('div'); row.className='acct';
     row.innerHTML=`<div class="ic">${a.icon||'🏦'}</div>
-      <div><div class="an">${a.name}</div><div class="ah2">${a.kind==='risparmi'?'obiettivi di risparmio':'spese famiglia'}</div></div>
-      <div class="av2">${eur(a.balance)}</div>`;
+      <div style="min-width:0;"><div class="an">${a.name}</div><div class="ah2" style="white-space:normal;">${dett}</div></div>
+      <div class="av2">${eur(totale)}</div>`;
     wrap.appendChild(row);
   });
 }
@@ -992,10 +1006,15 @@ $('sol-add-budget').addEventListener('click', ()=>{
 });
 $('budget-cancel').addEventListener('click', ()=>$('budget-modal').classList.add('hidden'));
 $('budget-modal').addEventListener('click', e=>{ if(e.target.id==='budget-modal') $('budget-modal').classList.add('hidden'); });
+function fillBudgetAccount(selId){
+  const com=contoComune();
+  $('budget-account').innerHTML=soldi.accounts.map(a=>`<option value="${a.id}"${String(a.id)===String(selId||(com&&com.id))?' selected':''}>${a.icon||'🏦'} ${a.name}</option>`).join('');
+}
 function budgetKindUI(){
   const acc=$('budget-kind').value==='accantonamento';
   $('budget-limit-label').textContent = acc ? 'Quota da mettere ogni mese €' : 'Importo pieno della busta €';
   $('budget-target-wrap').style.display = acc ? 'block' : 'none';
+  $('budget-account-wrap').style.display = acc ? 'block' : 'none';
   $('budget-fill-label').textContent = acc ? 'Metti subito la prima quota dal conto' : 'Riempi subito dal conto';
 }
 $('budget-kind').addEventListener('change', budgetKindUI);
@@ -1004,7 +1023,7 @@ $('sol-add-budget').addEventListener('click', ()=>{
   editingBudget=null;
   $('budget-modal-title').textContent='Nuova busta'; $('budget-save').textContent='Crea busta';
   $('budget-fill-row').style.display='';
-  $('budget-kind').value='mensile'; $('budget-target').value=''; $('budget-fill').checked=true; budgetKindUI();
+  $('budget-kind').value='mensile'; $('budget-target').value=''; $('budget-fill').checked=true; fillBudgetAccount(null); budgetKindUI();
 });
 // modifica di una busta esistente (stesso modulo della creazione)
 function openBudgetEdit(b){
@@ -1016,6 +1035,7 @@ function openBudgetEdit(b){
   $('budget-kind').value=isAccantonamento(b)?'accantonamento':'mensile';
   $('budget-target').value=b.target_amount?String(b.target_amount).replace('.',','):'';
   $('budget-fill-row').style.display='none';
+  fillBudgetAccount(b.account_id);
   const ep=$('budget-emoji');
   const emos=BUDGET_EMOJIS.includes(budgetEmoji)?BUDGET_EMOJIS:[budgetEmoji,...BUDGET_EMOJIS];
   ep.innerHTML = emos.map(e=>`<span class="emo${e===budgetEmoji?' on':''}" data-e="${e}">${e}</span>`).join('');
@@ -1035,23 +1055,27 @@ $('budget-save').addEventListener('click', async ()=>{
   const tgtRaw=parseFloat(($('budget-target').value||'').replace(',','.'));
   const target=(kind==='accantonamento' && tgtRaw>0)?tgtRaw:null;
   const fill=$('budget-fill').checked;
+  const com=contoComune();
+  const accSel=soldi.accounts.find(a=>String(a.id)===String($('budget-account').value));
+  // le buste del mese stanno sempre nel conto comune (account_id vuoto)
+  const account_id = (kind==='accantonamento' && accSel && (!com || accSel.id!==com.id)) ? accSel.id : null;
   if(!name){ showError('budget-error','Dai un nome alla busta.'); return; }
   if(!(limit>0)){ showError('budget-error','Inserisci l\'importo.'); return; }
   if(soldi.budgets.some(b=>b.id!==editingBudget && bustaName(b).toLowerCase()===name.toLowerCase())){ showError('budget-error','Esiste già una busta con questo nome.'); return; }
   if(editingBudget){
-    const { error } = await sb.from('budgets').update({ name, icon:budgetEmoji, kind, monthly_limit:limit, target_amount:target }).eq('id', editingBudget);
+    const { error } = await sb.from('budgets').update({ name, icon:budgetEmoji, kind, monthly_limit:limit, target_amount:target, account_id }).eq('id', editingBudget);
     if(error){ showError('budget-error','Errore: '+error.message); return; }
     $('budget-modal').classList.add('hidden');
     await loadSoldiAll(); renderBudget(); renderPanoramica();
     return;
   }
   const hid=state.household.id;
-  const corrente=soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0];
+  const corrente=(account_id && soldi.accounts.find(a=>a.id===account_id)) || com;
   const btn=$('budget-save'); btn.disabled=true;
   try{
     const sortMax=soldi.budgets.reduce((m,b)=>Math.max(m,+b.sort_order||0),0);
     const { data: bud, error: be } = await sb.from('budgets').insert({
-      household_id:hid, name, icon:budgetEmoji, kind, monthly_limit:limit, target_amount:target, balance:0, sort_order:sortMax+1
+      household_id:hid, name, icon:budgetEmoji, kind, monthly_limit:limit, target_amount:target, balance:0, sort_order:sortMax+1, account_id
     }).select().single();
     if(be) throw be;
     if(fill && corrente){
@@ -1088,7 +1112,11 @@ document.querySelectorAll('#soldi-subnav .s').forEach(s=>{
 function stipNum(v){ const n=parseFloat(String(v||'').replace(',','.')); return isNaN(n)?0:n; }
 function stipRicaricaPiena(b){
   // accantonamenti: ogni mese la quota fissa (accumulano); buste del mese: fino al pieno
-  if(isAccantonamento(b)) return Math.max(0, +b.monthly_limit||0);
+  if(isAccantonamento(b)){
+    // traguardo raggiunto (es. Fondo emergenze a 10.000 €): niente quota
+    if(+b.target_amount>0 && (+b.balance||0)>=+b.target_amount) return 0;
+    return Math.max(0, +b.monthly_limit||0);
+  }
   return Math.max(0, Math.round(((+b.monthly_limit||0)-(+b.balance||0))*100)/100);
 }
 
@@ -1100,12 +1128,13 @@ async function openStipendio(){
   $('stip-amount').value='';
   const wrap=$('stip-buste'); wrap.innerHTML='';
   if(!soldi.budgets.length) wrap.innerHTML='<div class="sol-empty">Nessuna busta.</div>';
-  soldi.budgets.forEach(b=>{
+  // prima le buste del mese, poi gli accantonamenti
+  [...soldi.budgets.filter(b=>!isAccantonamento(b)), ...soldi.budgets.filter(isAccantonamento)].forEach(b=>{
     const bal=+b.balance||0, limit=+b.monthly_limit||0;
     const row=document.createElement('div');
     row.style.cssText='display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);';
     row.innerHTML=`<div style="flex:1;min-width:0;"><div style="font-weight:700;">${bustaIcon(b)} ${bustaName(b)}</div>
-      <div style="font-size:12px;color:${bal<0?'#e23b5a':'var(--ink-soft)'};">${isAccantonamento(b)?`da parte ${eur(bal)} · quota ${eur(limit)}`:`dentro ${eur(bal)} di ${eur(limit)}${bal<0?' · sforata':''}`}</div></div>
+      <div style="font-size:12px;color:${bal<0?'#e23b5a':'var(--ink-soft)'};">${isAccantonamento(b)?`${contoDiBusta(b)&&contoDiBusta(b).kind!=='comune'?contoDiBusta(b).name+' · ':''}da parte ${eur(bal)}${+b.target_amount>0?' di '+eur(b.target_amount):''}`:`dentro ${eur(bal)} di ${eur(limit)}${bal<0?' · sforata':''}`}</div></div>
       <input class="field stip-fill" data-id="${b.id}" type="text" inputmode="decimal" value="${String(stipRicaricaPiena(b)).replace('.',',')}" style="width:96px;flex:none;text-align:right;padding:10px;">`;
     wrap.appendChild(row);
   });
@@ -1121,21 +1150,30 @@ function stipCalcolo(){
   const ricariche=[...document.querySelectorAll('#stip-buste .stip-fill')].map(i=>({ id:i.dataset.id, amt:Math.round(stipNum(i.value)*100)/100 }));
   const totRic=ricariche.reduce((s,r)=>s+Math.max(0,r.amt),0);
   const dopo=(+acc?.balance||0)+stip-totRic;
-  return { stip, acc, ricariche, totRic, dopo };
+  // soldi che vanno in buste di un ALTRO conto → in banca serve un bonifico
+  const bonifici={};
+  ricariche.forEach(r=>{
+    if(!(r.amt>0)) return;
+    const b=soldi.budgets.find(x=>String(x.id)===String(r.id)); const c=contoDiBusta(b);
+    if(c && acc && c.id!==acc.id){ bonifici[c.name]=(bonifici[c.name]||0)+r.amt; }
+  });
+  return { stip, acc, ricariche, totRic, dopo, bonifici };
 }
 
 function renderStipRiepilogo(){
-  const { stip, acc, totRic, dopo } = stipCalcolo();
+  const { stip, acc, totRic, dopo, bonifici } = stipCalcolo();
+  const bon=Object.entries(bonifici);
   $('stip-riepilogo').innerHTML=`
     <div style="display:flex;justify-content:space-between;"><span>Sul conto ora</span><b>${eur(+acc?.balance||0)}</b></div>
     <div style="display:flex;justify-content:space-between;"><span>+ Stipendio</span><b>${eur(stip)}</b></div>
     <div style="display:flex;justify-content:space-between;"><span>− Ricarica buste</span><b>${eur(totRic)}</b></div>
-    <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);${dopo<0?'color:#e23b5a;':''}"><span>Restano liberi sul conto</span><b>${eur(dopo)}</b></div>`;
+    <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);${dopo<0?'color:#e23b5a;':''}"><span>Restano liberi sul conto</span><b>${eur(dopo)}</b></div>
+    ${bon.length?`<div style="margin-top:8px;font-size:13px;">🏦 Bonifici da fare in banca: ${bon.map(([n,v])=>`<b>${eur(v)}</b> su ${n}`).join(', ')}</div>`:''}`;
 }
 
 async function saveStipendio(){
   clearError('stip-error');
-  const { stip, acc, ricariche, dopo } = stipCalcolo();
+  const { stip, acc, ricariche, dopo, bonifici } = stipCalcolo();
   if(!(stip>0)){ showError('stip-error','Inserisci l\'importo dello stipendio.'); return; }
   if(!acc){ showError('stip-error','Scegli il conto.'); return; }
   if(ricariche.some(r=>r.amt<0)){ showError('stip-error','Le ricariche non possono essere negative.'); return; }
@@ -1157,7 +1195,8 @@ async function saveStipendio(){
     $('stip-modal').classList.add('hidden');
     await openSoldi();
     if(typeof reloadBalances==='function') await reloadBalances();
-    alert(`✓ Stipendio registrato (${eur(stip)}). Buste ricaricate: ${rows.length}.`);
+    const bon=Object.entries(bonifici);
+    alert(`✓ Stipendio registrato (${eur(stip)}). Buste ricaricate: ${rows.length}.`+(bon.length?`\n\nRicordati i bonifici in banca:\n• `+bon.map(([n,v])=>`${eur(v)} su ${n}`).join('\n• '):''));
   }catch(err){ showError('stip-error','Errore: '+(err.message||err)); }
   btn.disabled=false; btn.textContent='Conferma e ricarica';
 }
