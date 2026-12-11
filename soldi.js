@@ -25,6 +25,10 @@ function eur(n){ return '€ ' + (Math.round((+n||0)*100)/100).toLocaleString('i
 
 async function openSoldi(){
   await loadSoldiAll();
+  // conti a parti separate con un saldo proprio rimasto (es. Bambini): riallinea dai movimenti
+  if(soldi.accounts.some(a=>CONTI_PARTI_SEPARATE.includes(a.name) && +a.balance)){
+    try{ await syncBalancesFromLedger(); await loadSoldiAll(); }catch(e){ console.warn('riallineamento conti', e); }
+  }
   renderPanoramica();
   renderMovimenti();
   renderBudget();
@@ -236,6 +240,7 @@ function openBustaDetail(b){
       list.appendChild(row);
     });
   }
+  { const c=contoDiBusta(b); $('busta-take').style.display = (c && CONTI_PARTI_SEPARATE.includes(c.name)) ? 'none' : ''; }
   // avviso: sforata spesso / avanza sempre
   const av=bustaAvviso(b), avw=$('busta-avviso');
   if(av){
@@ -526,10 +531,10 @@ function renderConti(){
   soldi.accounts.forEach(a=>{
     const buste=busteDelConto(a);
     const inBuste=buste.reduce((s,b)=>s+(+b.balance||0),0);
-    const totale=(+a.balance||0)+inBuste;
+    const totale=(CONTI_PARTI_SEPARATE.includes(a.name)?0:(+a.balance||0))+inBuste;
     let dett;
     if(a.kind==='comune') dett=`liberi ${eur(a.balance)} · nelle buste ${eur(inBuste)}`;
-    else dett=[...(CONTI_PARTI_SEPARATE.includes(a.name) && !(+a.balance)?[]:[`liberi ${eur(a.balance)}`]), ...buste.map(b=>`${bustaIcon(b)} ${bustaName(b)} ${eur(b.balance)}`)].join(' · ');
+    else dett=[...(CONTI_PARTI_SEPARATE.includes(a.name)?[]:[`liberi ${eur(a.balance)}`]), ...buste.map(b=>`${bustaIcon(b)} ${bustaName(b)} ${eur(b.balance)}`)].join(' · ');
     const row=document.createElement('div'); row.className='acct';
     row.innerHTML=`<div class="ic">${a.icon||'🏦'}</div>
       <div style="min-width:0;"><div class="an">${a.name}</div><div class="ah2" style="white-space:normal;">${dett}</div></div>
@@ -561,6 +566,8 @@ function computeLedgerBalances(list){
       if(t.to_budget!=null && bud[t.to_budget]!=null) bud[t.to_budget]+=amt;
     }
   });
+  // conti fatti solo di parti (es. Bambini = Alice + Samuel): non hanno "liberi", il saldo proprio è sempre 0
+  soldi.accounts.forEach(a=>{ if(CONTI_PARTI_SEPARATE.includes(a.name)) acc[a.id]=0; });
   return { acc, bud };
 }
 
@@ -1428,9 +1435,10 @@ async function correggiSaldoConto(){
 // ============================================================
 function openContoDetail(a){
   const buste=busteDelConto(a);
-  const totale=(+a.balance||0)+buste.reduce((s,b)=>s+(+b.balance||0),0);
+  const totale=(CONTI_PARTI_SEPARATE.includes(a.name)?0:(+a.balance||0))+buste.reduce((s,b)=>s+(+b.balance||0),0);
   $('conto-title').textContent=`${a.icon||'🏦'} ${a.name}`;
-  const rows=(CONTI_PARTI_SEPARATE.includes(a.name) && !(+a.balance)) ? [] : [`<div class="cat"><div class="ci">💶</div><div><div class="cn">Liberi</div></div><div class="camt">${eur(a.balance)}</div></div>`];
+  const separate=CONTI_PARTI_SEPARATE.includes(a.name);
+  const rows=separate ? [] : [`<div class="cat"><div class="ci">💶</div><div><div class="cn">Liberi</div></div><div class="camt">${eur(a.balance)}</div></div>`];
   $('conto-body').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;">
       <span style="color:var(--ink-soft);font-size:13px;">Totale (come in banca)</span>
       <span style="font-family:var(--mono);font-size:22px;font-weight:800;">${eur(totale)}</span></div>`;
