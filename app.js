@@ -747,8 +747,9 @@ document.querySelectorAll('#casa-subnav .s').forEach(s=>{
   s.addEventListener('click', ()=>{
     document.querySelectorAll('#casa-subnav .s').forEach(x=>x.classList.remove('on'));
     s.classList.add('on');
-    ['casa-spesa','casa-menu'].forEach(id=>$(id).classList.remove('on'));
+    ['casa-spesa','casa-dispensa','casa-menu'].forEach(id=>$(id).classList.remove('on'));
     $(s.dataset.s).classList.add('on');
+    if(s.dataset.s==='casa-dispensa' && typeof openDispensa==='function') openDispensa();
   });
 });
 

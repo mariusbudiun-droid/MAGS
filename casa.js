@@ -42,6 +42,7 @@ function renderListPills(){
 }
 
 async function loadItems(){
+  renderBustaSpesa();
   if(!casaState.currentList){ $('casa-items').innerHTML=''; return; }
   const { data } = await sb.from('shopping_items').select('*').eq('list_id', casaState.currentList).order('created_at');
   renderItems(data||[]);
@@ -62,7 +63,9 @@ function renderItems(items){
       it.checked = !it.checked;               // cambia subito a schermo
       renderItems(casaState.currentItems);    // ridisegno locale, zero attesa
       const { error } = await sbRetry(()=>sb.from('shopping_items').update({ checked: it.checked }).eq('id', it.id));
-      if(error){ it.checked = !it.checked; renderItems(casaState.currentItems); alert('Non salvato (rete). Riprova.'); }
+      if(error){ it.checked = !it.checked; renderItems(casaState.currentItems); alert('Non salvato (rete). Riprova.'); return; }
+      // comprato: in "A casa" torna ✅ (e viceversa)
+      dispensaDaSpesa(it.name, it.checked);
     };
     row.querySelector('.nm').onclick=async ()=>{
       const nuovo=prompt('Modifica articolo:', it.name);
@@ -339,11 +342,109 @@ async function fileToB64Spesa(file){
 }
 
 
+// ---- quanto resta nella busta della lista ----
+async function renderBustaSpesa(){
+  const el=$('casa-busta'); if(!el) return;
+  const list=casaState.lists.find(l=>l.id===casaState.currentList);
+  if(!list || !list.budget_id){ el.classList.add('hidden'); return; }
+  const { data:b } = await sb.from('budgets').select('name,balance').eq('id', list.budget_id).maybeSingle();
+  if(!b){ el.classList.add('hidden'); return; }
+  const v=+b.balance||0;
+  el.innerHTML=`Busta ${b.name||'Spesa'}: restano <b style="color:${v<0?'#e23b5a':'inherit'}">${v.toLocaleString('it-IT',{style:'currency',currency:'EUR'})}</b>`;
+  el.classList.remove('hidden');
+}
+
+// ============================================================
+// DISPENSA — "A casa": c'è / sta finendo / finito
+// ============================================================
+const DISP_SEZ = [['cibo','🍝 Cibo'],['casa','🧽 Casa'],['bambini','👶 Bambini'],['igiene','🧴 Igiene']];
+const DISP_ICON = { ok:'✅', poco:'🟡', finito:'🔴' };
+const DISP_NEXT = { ok:'poco', poco:'finito', finito:'ok' };
+let dispItems = [], dispFiltro = 'tutto';
+
+function listaSpesaId(){
+  const l = casaState.lists.find(x=>/^spesa$/i.test((x.name||'').trim())) || casaState.lists.find(x=>!/farmacia/i.test(x.name||''));
+  return l ? l.id : null;
+}
+async function openDispensa(){
+  const { data, error } = await sb.from('pantry_items').select('*').eq('household_id', state.household.id).order('section').order('sort_order').order('name');
+  if(error){ $('disp-list').innerHTML=`<div class="shop-empty">La dispensa non è ancora pronta (${error.message}).</div>`; return; }
+  dispItems = data||[];
+  renderDispensa();
+}
+function renderDispensa(){
+  const wrap=$('disp-list'); wrap.innerHTML='';
+  DISP_SEZ.forEach(([sez,label])=>{
+    let items=dispItems.filter(i=>i.section===sez);
+    if(dispFiltro==='manca') items=items.filter(i=>i.status!=='ok');
+    if(!items.length) return;
+    const card=document.createElement('div'); card.className='card disp-card';
+    card.innerHTML=`<div class="disp-h">${label}</div>`;
+    items.forEach(it=>{
+      const row=document.createElement('div'); row.className='disp-row st-'+it.status;
+      row.innerHTML=`<button class="disp-st">${DISP_ICON[it.status]}</button><span class="nm">${it.name}</span><button class="del" title="Elimina">×</button>`;
+      row.querySelector('.disp-st').onclick=()=>dispCambia(it, DISP_NEXT[it.status]);
+      row.querySelector('.nm').onclick=async()=>{
+        const v=prompt('Modifica nome:', it.name); if(v===null||!v.trim()) return;
+        it.name=v.trim(); renderDispensa();
+        await sbRetry(()=>sb.from('pantry_items').update({ name:it.name }).eq('id', it.id));
+      };
+      row.querySelector('.del').onclick=async()=>{
+        if(!confirm(`Togliere "${it.name}" da A casa?`)) return;
+        dispItems=dispItems.filter(x=>x!==it); renderDispensa();
+        await sbRetry(()=>sb.from('pantry_items').delete().eq('id', it.id));
+      };
+      card.appendChild(row);
+    });
+    wrap.appendChild(card);
+  });
+  if(!wrap.children.length) wrap.innerHTML=`<div class="shop-empty">${dispFiltro==='manca'?'Non manca niente 🎉':'Vuoto. Aggiungi qui sotto.'}</div>`;
+}
+// cambia stato; giallo/rosso → in lista Spesa, verde → tolto dalla lista se non ancora comprato
+async function dispCambia(it, nuovo){
+  const prima=it.status; it.status=nuovo; renderDispensa();
+  const { error } = await sbRetry(()=>sb.from('pantry_items').update({ status:nuovo }).eq('id', it.id));
+  if(error){ it.status=prima; renderDispensa(); alert('Non salvato (rete). Riprova.'); return; }
+  const lid=listaSpesaId(); if(!lid) return;
+  const { data: gia } = await sb.from('shopping_items').select('id,name,checked').eq('list_id', lid);
+  const match=(gia||[]).filter(x=>(x.name||'').trim().toLowerCase()===it.name.trim().toLowerCase());
+  if(nuovo!=='ok' && !match.some(x=>!x.checked)){
+    await sb.from('shopping_items').insert({ list_id:lid, name:it.name, added_by:state.me?state.me.id:null, source:'dispensa' });
+  }
+  if(nuovo==='ok'){
+    for(const x of match.filter(x=>!x.checked)) await sb.from('shopping_items').delete().eq('id', x.id);
+  }
+  if(casaState.currentList===lid) loadItems();
+}
+// spuntato in lista Spesa → in dispensa torna ✅
+async function dispensaDaSpesa(nome, comprato){
+  if(!comprato) return;
+  const { data } = await sb.from('pantry_items').select('id,name,status').eq('household_id', state.household.id).neq('status','ok');
+  const m=(data||[]).filter(x=>x.name.trim().toLowerCase()===String(nome).trim().toLowerCase());
+  for(const x of m) await sb.from('pantry_items').update({ status:'ok' }).eq('id', x.id);
+}
+document.querySelectorAll('#disp-filter .listpill').forEach(p=>p.addEventListener('click', ()=>{
+  dispFiltro=p.dataset.f;
+  document.querySelectorAll('#disp-filter .listpill').forEach(x=>x.classList.toggle('on', x===p));
+  renderDispensa();
+}));
+async function dispAggiungi(){
+  const name=$('disp-new').value.trim(); if(!name) return;
+  const section=$('disp-section').value;
+  $('disp-new').value='';
+  const { data, error } = await sb.from('pantry_items').insert({ household_id:state.household.id, name, section, sort_order:999 }).select().single();
+  if(error){ alert('Errore: '+error.message); return; }
+  dispItems.push(data); renderDispensa();
+}
+$('disp-add').addEventListener('click', dispAggiungi);
+$('disp-new').addEventListener('keydown', e=>{ if(e.key==='Enter') dispAggiungi(); });
+
 // ---- menù settimanale ----
 const MEALS = [['pranzo','Pranzo'],['cena','Cena']];
 let menuWeekStart = null;      // lunedì della settimana mostrata
 let menuFrequenti = [];        // piatti più fatti (dallo storico)
 let menuVoli = {};             // { 'YYYY-MM-DD': [member,...] } chi vola quel giorno
+let menuPiatti = {};           // { 'nome piatto minuscolo': {id, name, ingredients[]} }
 
 // cibi che gonfiano: lista modificabile (salvata su questo telefono)
 const GONFIA_DEFAULT = ['fagioli','ceci','lenticchie','piselli','fave','legumi','cavolo','cavolfiore','cavoletti','broccoli','verza','cipolla','cipolle','aglio','peperoni','porri','carciofi','bibite gassate','birra'];
@@ -378,6 +479,8 @@ async function loadMenu(){
       .gte('start_at', menuAddDays(menuWeekStart,-1)+'T00:00:00').lt('start_at', a+'T00:00:00'),
   ]);
   casaState.menu = data||[];
+  const { data: piatti } = await sb.from('dishes').select('id,name,ingredients').eq('household_id', hid);
+  menuPiatti = {}; (piatti||[]).forEach(p=>{ menuPiatti[p.name.trim().toLowerCase()]=p; });
   // piatti frequenti
   const cnt={}; const nome={};
   (storico||[]).forEach(r=>{ const d=(r.dish||'').trim(); if(!d) return; const k=d.toLowerCase(); cnt[k]=(cnt[k]||0)+1; if(!nome[k]) nome[k]=d; });
@@ -450,6 +553,8 @@ function renderMenu(){
   for(let i=0;i<7;i++) wrap.appendChild(menuDayNode(menuAddDays(menuWeekStart,i)));
   const rip=document.createElement('button'); rip.className='btn-ghost'; rip.textContent='↻ Ripeti settimana scorsa'; rip.style.marginTop='8px';
   rip.onclick=ripetiSettimana; wrap.appendChild(rip);
+  const ing=document.createElement('button'); ing.className='btn-ghost'; ing.textContent='🛒 Aggiungi ingredienti della settimana alla Spesa'; ing.style.marginTop='8px';
+  ing.onclick=ingredientiSettimana; wrap.appendChild(ing);
   const gf=document.createElement('button'); gf.className='btn-ghost'; gf.textContent='⚙︎ Cibi che gonfiano'; gf.style.marginTop='8px';
   gf.onclick=()=>{
     const v=prompt('Cibi da evitare prima di un volo, separati da virgola:', gonfiaLista().join(', '));
@@ -459,6 +564,35 @@ function renderMenu(){
     renderMenu();
   };
   wrap.appendChild(gf);
+}
+
+// ingredienti dei piatti della settimana → lista Spesa (salta quelli già a casa o già in lista)
+async function ingredientiSettimana(){
+  const lid=listaSpesaId(); if(!lid){ alert('Non trovo la lista Spesa.'); return; }
+  const oggi=menuToday();
+  const piatti=casaState.menu.filter(e=>e.entry_date>=menuWeekStart && e.entry_date<=menuAddDays(menuWeekStart,6) && e.entry_date>=oggi && e.dish);
+  const senza=new Set(), ingr=new Map();
+  piatti.forEach(e=>{
+    const p=menuPiatti[e.dish.trim().toLowerCase()];
+    if(!p || !p.ingredients || !p.ingredients.length){ senza.add(e.dish); return; }
+    p.ingredients.forEach(x=>{ const k=x.trim().toLowerCase(); if(k && !ingr.has(k)) ingr.set(k, x.trim()); });
+  });
+  const [{ data: disp }, { data: gia }] = await Promise.all([
+    sb.from('pantry_items').select('name,status').eq('household_id', state.household.id),
+    sb.from('shopping_items').select('name,checked').eq('list_id', lid),
+  ]);
+  const aCasa=new Set((disp||[]).filter(x=>x.status==='ok').map(x=>x.name.trim().toLowerCase()));
+  const inLista=new Set((gia||[]).filter(x=>!x.checked).map(x=>x.name.trim().toLowerCase()));
+  const daAggiungere=[...ingr].filter(([k])=>!aCasa.has(k) && !inLista.has(k)).map(([,v])=>v);
+  const saltati=[...ingr.keys()].filter(k=>aCasa.has(k)||inLista.has(k)).length;
+  let msg = daAggiungere.length ? `Aggiungo alla Spesa ${daAggiungere.length} ingredienti:\n${daAggiungere.join(', ')}` : 'Niente da aggiungere.';
+  if(saltati) msg+=`\n\n(${saltati} già a casa o già in lista)`;
+  if(senza.size) msg+=`\n\nPiatti senza ingredienti: ${[...senza].join(', ')}`;
+  if(!daAggiungere.length){ alert(msg); return; }
+  if(!confirm(msg)) return;
+  const { error } = await sbRetry(()=>sb.from('shopping_items').insert(daAggiungere.map(n=>({ list_id:lid, name:n, added_by:state.me?state.me.id:null, source:'menu' }))));
+  if(error){ alert('Errore: '+error.message); return; }
+  alert('Fatto: li trovi nella lista Spesa.');
 }
 
 // copia pranzi e cene della settimana prima nei giorni ancora vuoti
@@ -491,14 +625,28 @@ function renderMenuSugg(){
 }
 $('mn-sugg').addEventListener('change', ()=>{
   const v=$('mn-sugg').value; if(v==='') return;
-  $('mn-dish').value=menuFrequenti[+v]; $('mn-save').click();
+  $('mn-dish').value=menuFrequenti[+v];
+  const pd=menuPiatti[menuFrequenti[+v].trim().toLowerCase()];
+  $('mn-ingr').value = pd && pd.ingredients ? pd.ingredients.join(', ') : '';
+  $('mn-save').click();
 });
+// salva gli ingredienti nel piatto (archivio)
+async function salvaIngredienti(dish){
+  const lista=$('mn-ingr').value.split(',').map(x=>x.trim()).filter(Boolean);
+  const k=dish.trim().toLowerCase(); const pd=menuPiatti[k];
+  const prima = pd && pd.ingredients ? pd.ingredients.join(',') : '';
+  if(lista.join(',')===prima) return;
+  if(pd) await sbRetry(()=>sb.from('dishes').update({ ingredients:lista }).eq('id', pd.id));
+  else if(lista.length) await sbRetry(()=>sb.from('dishes').insert({ household_id:state.household.id, name:dish.trim(), ingredients:lista }));
+}
 function openMenuModal(dateStr, meal){
   editingMenu = { dateStr, meal };
   const e=menuEntry(dateStr, meal);
   $('menu-modal-title').textContent = `${menuDayLabel(dateStr)} · ${menuMealLabel(meal)}`;
   $('mn-dish').value = e?.dish || '';
   $('mn-note').value = e?.variant_note || '';
+  const pd = e?.dish ? menuPiatti[e.dish.trim().toLowerCase()] : null;
+  $('mn-ingr').value = pd && pd.ingredients ? pd.ingredients.join(', ') : '';
   $('mn-clear').style.display = e ? 'block' : 'none';
   clearError('mn-error');
   renderMenuSugg();
@@ -522,6 +670,7 @@ $('mn-save').addEventListener('click', async ()=>{
     else { ({error}=await sbRetry(()=>sb.from('menu_entries').insert(payload))); }
   }catch(err){ error=err; }
   if(error){ showError('mn-error','Errore di rete, riprova tra un attimo.'); return; }
+  try{ await salvaIngredienti(dish); }catch(e){}
   closeMenuModal(); await loadMenu(); renderMenu();
 });
 $('mn-clear').addEventListener('click', async ()=>{

@@ -246,13 +246,15 @@
       <header class="greet"><div class="kick">Casa</div><h1>Spesa e <span class="nm">menù</span></h1></header>
 
       <div class="subnav" id="casa-subnav">
-        <div class="s on" data-s="casa-spesa">Liste spesa</div>
+        <div class="s on" data-s="casa-spesa">Spesa</div>
+        <div class="s" data-s="casa-dispensa">A casa</div>
         <div class="s" data-s="casa-menu">Menù</div>
       </div>
 
       <!-- sotto: spesa -->
       <div class="sub on" id="casa-spesa">
         <div class="listpills" id="casa-listpills"></div>
+        <div class="busta-spesa hidden" id="casa-busta"></div>
         <div class="card" id="casa-items" style="padding:6px 16px;"></div>
         <div class="add-inline">
           <input class="field" id="casa-newitem" placeholder="Aggiungi un articolo…">
@@ -269,6 +271,24 @@
         <input type="file" id="spesa-file" accept="image/*" style="display:none;">
         <div id="spesa-status"></div>
         <div id="spesa-preview"></div>
+      </div>
+
+      <!-- sotto: dispensa -->
+      <div class="sub" id="casa-dispensa">
+        <p class="placeholder-text" style="font-size:12px;margin:0 2px 10px;">Tocca il pallino: ✅ c'è · 🟡 sta finendo · 🔴 finito. Gialli e rossi vanno da soli nella lista Spesa.</p>
+        <div class="listpills" id="disp-filter">
+          <div class="listpill on" data-f="tutto">Tutto</div>
+          <div class="listpill" data-f="manca">Da comprare</div>
+        </div>
+        <div id="disp-list"></div>
+        <div class="add-inline" style="margin-top:12px;">
+          <select class="field" id="disp-section" style="max-width:120px;">
+            <option value="cibo">Cibo</option><option value="casa">Casa</option>
+            <option value="bambini">Bambini</option><option value="igiene">Igiene</option>
+          </select>
+          <input class="field" id="disp-new" placeholder="Aggiungi…">
+          <button class="add-btn" id="disp-add">+</button>
+        </div>
       </div>
 
       <!-- sotto: menù -->
@@ -538,6 +558,8 @@
       <input class="field" id="mn-dish" placeholder="…oppure scrivilo qui" style="margin-top:8px;">
       <label class="field-label">Nota variante (facoltativo)</label>
       <input class="field" id="mn-note" placeholder="Es. Marius: zucchine">
+      <label class="field-label">Ingredienti (per la lista della spesa, separati da virgola)</label>
+      <input class="field" id="mn-ingr" placeholder="Es. pasta, pomodori, basilico">
       <button class="btn-primary" id="mn-save">Salva</button>
       <button class="btn-ghost" id="mn-clear" style="margin-top:8px;color:#e23b5a;border-color:#e23b5a;">Svuota</button>
       <button class="btn-ghost" id="mn-cancel" style="margin-top:8px;">Annulla</button>
