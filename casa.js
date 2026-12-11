@@ -483,12 +483,16 @@ async function ripetiSettimana(){
 
 let editingMenu = null;
 function renderMenuSugg(){
-  const box=$('mn-sugg'); if(!box) return;
-  const q=$('mn-dish').value.trim().toLowerCase();
-  const lista=(q ? menuFrequenti.filter(d=>d.toLowerCase().includes(q)) : menuFrequenti).slice(0,12);
-  box.innerHTML = lista.length ? `<div class="mn-sugg-t">${q?'Piatti trovati':'Fatti più spesso'} · tocca per scegliere</div>`+lista.map((d,i)=>`<button type="button" class="mn-chip" data-i="${i}">${d}</button>`).join('') : '';
-  box.querySelectorAll('.mn-chip').forEach(b=>{ b.onclick=()=>{ $('mn-dish').value=lista[+b.dataset.i]; $('mn-save').click(); }; });
+  const sel=$('mn-sugg'); if(!sel) return;
+  // menù a rotella (su iPhone) con i piatti fatti più spesso
+  sel.innerHTML='<option value="">Scegli tra i piatti più fatti ▾</option>'+
+    menuFrequenti.slice(0,60).map((d,i)=>`<option value="${i}">${d.replace(/</g,'&lt;')}</option>`).join('');
+  sel.value='';
 }
+$('mn-sugg').addEventListener('change', ()=>{
+  const v=$('mn-sugg').value; if(v==='') return;
+  $('mn-dish').value=menuFrequenti[+v]; $('mn-save').click();
+});
 function openMenuModal(dateStr, meal){
   editingMenu = { dateStr, meal };
   const e=menuEntry(dateStr, meal);
@@ -500,7 +504,6 @@ function openMenuModal(dateStr, meal){
   renderMenuSugg();
   $('menu-modal').classList.remove('hidden');
 }
-$('mn-dish').addEventListener('input', renderMenuSugg);
 function closeMenuModal(){ $('menu-modal').classList.add('hidden'); }
 $('mn-cancel').addEventListener('click', closeMenuModal);
 $('menu-modal').addEventListener('click', e=>{ if(e.target.id==='menu-modal') closeMenuModal(); });
