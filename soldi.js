@@ -71,6 +71,9 @@ function isAccantonamento(b){ return !!b && b.kind==='accantonamento'; }
 // conto a cui appartiene una busta (vuoto = conto comune)
 function contoComune(){ return soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0]; }
 function contoDiBusta(b){ return (b && b.account_id && soldi.accounts.find(a=>a.id===b.account_id)) || contoComune(); }
+// conti le cui parti NON si vedono nella scheda Buste (si gestiscono toccando il conto)
+const CONTI_FUORI_DA_BUSTE=['Risparmi'];
+function bustaNascosta(b){ const c=contoDiBusta(b); return isAccantonamento(b) && !!c && c.kind!=='comune' && CONTI_FUORI_DA_BUSTE.includes(c.name); }
 function busteDelConto(a){ const com=contoComune(); return soldi.budgets.filter(b=>{ const c=contoDiBusta(b); return c && a && c.id===a.id; }); }
 function thisMonthTx(){
   const ym = new Date().toISOString().slice(0,7);
@@ -159,7 +162,7 @@ function renderBudget(){
   if(soldi.budgets.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna busta. Tocca + Nuova per crearne una.</div>'; return; }
   const gruppi=[['Del mese', soldi.budgets.filter(b=>!isAccantonamento(b))]];
   soldi.accounts.forEach(a=>{
-    const acc=soldi.budgets.filter(b=>isAccantonamento(b) && contoDiBusta(b)?.id===a.id);
+    const acc=soldi.budgets.filter(b=>isAccantonamento(b) && contoDiBusta(b)?.id===a.id && !bustaNascosta(b));
     if(acc.length) gruppi.push([a.kind==='comune'?'Accantonamenti':`${a.icon||'🏦'} ${a.name}`, acc]);
   });
   const restanti=soldi.budgets.filter(b=>isAccantonamento(b) && !contoDiBusta(b));
@@ -524,6 +527,7 @@ function renderConti(){
     row.innerHTML=`<div class="ic">${a.icon||'🏦'}</div>
       <div style="min-width:0;"><div class="an">${a.name}</div><div class="ah2" style="white-space:normal;">${dett}</div></div>
       <div class="av2">${eur(totale)}</div>`;
+    if(a.kind!=='comune' && buste.length){ row.style.cursor='pointer'; row.onclick=()=>openContoDetail(a); }
     wrap.appendChild(row);
   });
 }
@@ -1255,7 +1259,7 @@ function spBustaOptions(sel){
 }
 function renderSpBuste(){
   const wrap=$('qs-buste'); wrap.innerHTML='';
-  const items=[...soldi.budgets.map(b=>({ id:String(b.id), label:`${bustaIcon(b)} ${bustaName(b)}`, sub:eur(b.balance), neg:(+b.balance||0)<0 })), { id:'conto', label:'🏦 Senza busta', sub:'dal conto', neg:false }];
+  const items=[...soldi.budgets.filter(b=>!bustaNascosta(b)).map(b=>({ id:String(b.id), label:`${bustaIcon(b)} ${bustaName(b)}`, sub:eur(b.balance), neg:(+b.balance||0)<0 })), { id:'conto', label:'🏦 Senza busta', sub:'dal conto', neg:false }];
   items.forEach(it=>{
     const p=document.createElement('div');
     p.className='listpill'+(spSel===it.id?' on':'');
@@ -1411,3 +1415,32 @@ async function correggiSaldoConto(){
   }catch(err){ alert('Errore: '+(err.message||err)); }
 }
 { const _cc=$('sol-correggi-conto'); if(_cc) _cc.addEventListener('click', correggiSaldoConto); }
+
+// ============================================================
+// DETTAGLIO CONTO (es. Risparmi): liberi + le sue parti
+// ============================================================
+function openContoDetail(a){
+  const buste=busteDelConto(a);
+  const totale=(+a.balance||0)+buste.reduce((s,b)=>s+(+b.balance||0),0);
+  $('conto-title').textContent=`${a.icon||'🏦'} ${a.name}`;
+  const rows=[`<div class="cat"><div class="ci">💶</div><div><div class="cn">Liberi</div></div><div class="camt">${eur(a.balance)}</div></div>`];
+  $('conto-body').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;">
+      <span style="color:var(--ink-soft);font-size:13px;">Totale (come in banca)</span>
+      <span style="font-family:var(--mono);font-size:22px;font-weight:800;">${eur(totale)}</span></div>`;
+  const list=document.createElement('div'); list.className='card'; list.style.cssText='padding:6px 16px;margin-top:12px;';
+  list.innerHTML=rows.join('');
+  buste.forEach(b=>{
+    const tgt=+b.target_amount||0, bal=+b.balance||0;
+    const row=document.createElement('div'); row.className='cat'; row.style.cursor='pointer';
+    row.innerHTML=`<div class="ci">${bustaIcon(b)}</div>
+      <div style="min-width:0;"><div class="cn">${bustaName(b)}</div>
+      <div class="cat-spent">+${eur(b.monthly_limit)} al mese${tgt>0?` · traguardo ${eur(tgt)} (${Math.min(100,Math.round(bal/tgt*100))}%)`:''} · tocca per gestire</div></div>
+      <div class="camt">${eur(bal)}</div>`;
+    row.onclick=()=>{ $('conto-modal').classList.add('hidden'); openBustaDetail(b); };
+    list.appendChild(row);
+  });
+  $('conto-body').appendChild(list);
+  $('conto-modal').classList.remove('hidden');
+}
+$('conto-close').addEventListener('click', ()=>$('conto-modal').classList.add('hidden'));
+$('conto-modal').addEventListener('click', e=>{ if(e.target.id==='conto-modal') $('conto-modal').classList.add('hidden'); });
