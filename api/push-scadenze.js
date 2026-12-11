@@ -1,5 +1,6 @@
 // Vercel Serverless Function — api/push-scadenze.js
 // Ogni mattina Supabase (pg_cron) chiama questo indirizzo con il codice segreto.
+// Con { tipo: 'eventi' } (ogni 5 minuti, solo se serve) manda gli avvisi del calendario (push_eventi).
 // La funzione mags_app.push_oggi controlla il codice e restituisce i telefoni iscritti
 // con il testo da mandare (scadenze di oggi, domani, tra 3 giorni).
 // Qui si mandano le notifiche; gli iscritti scaduti vengono tolti.
@@ -34,7 +35,9 @@ export default async function handler(req, res) {
   if (!codice) return res.status(401).json({ error: 'Manca il codice' });
 
   try {
-    const dati = await rpc('push_oggi', { p_secret: codice, p_prova: body.prova === true });
+    const dati = body.tipo === 'eventi'
+      ? await rpc('push_eventi', { p_secret: codice })
+      : await rpc('push_oggi', { p_secret: codice, p_prova: body.prova === true });
     if (!dati || !dati.items || !dati.items.length) return res.status(200).json({ ok: true, inviate: 0 });
     webpush.setVapidDetails('https://mags-green.vercel.app', VAPID_PUBLIC_KEY, dati.vapid_private);
     let inviate = 0; const errori = [];
