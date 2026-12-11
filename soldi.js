@@ -126,11 +126,38 @@ function movMonthKey(dateStr){ return (dateStr||'').slice(0,7); } // YYYY-MM
 function movMonthKeyBack(n){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-n); return d.toISOString().slice(0,7); }
 function movMonthLabel(key){ const [y,m]=key.split('-'); const d=new Date(+y,+m-1,1); const s=d.toLocaleDateString('it-IT',{month:'long',year:'numeric'}); return s.charAt(0).toUpperCase()+s.slice(1); }
 
+let movFilter='tutti';
+function renderMovFilter(){
+  const sel=$('mov-filter'); if(!sel) return;
+  const opts=[['tutti','Tutti i movimenti'],['detraibili','🧾 Solo detraibili (730)'],
+    ...soldi.budgets.map(b=>[String(b.id), `${bustaIcon(b)} ${bustaName(b)}`]), ['conto','🏦 Senza busta']];
+  if(!opts.some(o=>o[0]===movFilter)) movFilter='tutti';
+  sel.innerHTML=opts.map(([v,l])=>`<option value="${v}"${v===movFilter?' selected':''}>${l}</option>`).join('');
+}
+function movMatches(t){
+  if(movFilter==='tutti') return true;
+  if(movFilter==='detraibili') return !!t.detraibile;
+  if(movFilter==='conto') return !t.from_budget && !t.to_budget;
+  return String(t.from_budget)===movFilter || String(t.to_budget)===movFilter;
+}
 function renderMovimenti(){
+  renderMovFilter();
   const wrap=$('sol-txlist'); wrap.innerHTML='';
-  const txs=soldi.transactions||[];
-  if(txs.length===0){ wrap.innerHTML='<div class="sol-empty">Nessun movimento. Tocca + per aggiungere.</div>'; return; }
-  const cutoff=movMonthKeyBack(movMonthsBack); // mese più vecchio da mostrare
+  const txs=(soldi.transactions||[]).filter(movMatches);
+  const tot=$('mov-total');
+  if(tot){
+    if(movFilter==='detraibili'){
+      // totale per anno: utile per il 730
+      const perAnno={};
+      txs.filter(t=>t.kind==='uscita').forEach(t=>{ const y=(t.tx_date||'').slice(0,4); perAnno[y]=(perAnno[y]||0)+(+t.amount||0); });
+      const righe=Object.entries(perAnno).sort((a,b)=>b[0].localeCompare(a[0]));
+      tot.innerHTML=righe.length?righe.map(([y,v])=>`Detraibili ${y}: <b>${eur(v)}</b>`).join(' · '):'';
+      tot.style.display=righe.length?'block':'none';
+    } else tot.style.display='none';
+  }
+  if(txs.length===0){ wrap.innerHTML=`<div class="sol-empty">${movFilter==='tutti'?'Nessun movimento. Tocca + per aggiungere.':'Nessun movimento con questo filtro.'}</div>`; return; }
+  // con un filtro attivo mostro tutti i mesi; senza filtro un mese alla volta
+  const cutoff = movFilter==='tutti' ? movMonthKeyBack(movMonthsBack) : '0000-00';
   const visible=txs.filter(t=>movMonthKey(t.tx_date)>=cutoff);
   if(visible.length===0){ wrap.innerHTML='<div class="sol-empty">Nessun movimento in questo periodo.</div>'; }
   let curMonth=null;
@@ -147,12 +174,13 @@ function renderMovimenti(){
     const pref = t.kind==='entrata'?'+':(t.kind==='uscita'?'−':'');
     const d = new Date((t.tx_date||'')+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
     const row=document.createElement('div'); row.className='tx';
-    row.innerHTML=`<div><div class="ti">${t.description||(c?c.name:'Movimento')}</div>
+    row.innerHTML=`<div><div class="ti">${t.detraibile?'🧾 ':''}${t.description||(c?c.name:'Movimento')}</div>
       <div class="tm">${d} · ${t.kind}${c?' · '+c.name:''}</div></div>
       <div class="ta ${sign}">${pref}${eur(t.amount).replace('€ ','')}</div>`;
     row.onclick=()=>openTxModal(t);
     wrap.appendChild(row);
   });
+  if(movFilter!=='tutti') return;
   // pulsante: mostra il mese precedente
   const hasOlder=txs.some(t=>movMonthKey(t.tx_date)<cutoff);
   if(hasOlder){
@@ -163,6 +191,7 @@ function renderMovimenti(){
     wrap.appendChild(btn);
   }
 }
+{ const _mf=$('mov-filter'); if(_mf) _mf.addEventListener('change', e=>{ movFilter=e.target.value; renderMovimenti(); }); }
 
 // ---------- BUSTE (ex budget) ----------
 function renderBudget(){
@@ -841,6 +870,7 @@ function openTxModal(tx){
   if(tx && tx.from_budget) $('tx-account').value='bud:'+tx.from_budget;
   else if(tx && tx.to_budget && tx.kind==='entrata') $('tx-account').value='bud:'+tx.to_budget;
   $('tx-delete').style.display = tx ? 'block' : 'none';
+  $('tx-detraibile').checked = tx ? !!tx.detraibile : false;
   setTxKind(kind);
   clearError('tx-error');
   $('tx-modal').classList.remove('hidden');
@@ -870,6 +900,7 @@ function setTxKind(k){
   $('tx-cat-wrap').style.display = 'none'; // categorie non più usate: conta la busta
   $('tx-account-wrap').style.display = isSposta ? 'none' : 'block';
   $('tx-move-wrap').style.display = isSposta ? 'block' : 'none';
+  $('tx-detr-row').style.display = (k==='uscita') ? '' : 'none';
 }
 document.querySelectorAll('#tx-kind .seg-opt').forEach(b=>{
   b.onclick=()=>setTxKind(b.dataset.k);
@@ -952,6 +983,7 @@ $('tx-save').addEventListener('click', async ()=>{
         category_id: (editingTx && kind==='uscita') ? ((soldi.transactions.find(t=>t.id===editingTx)||{}).category_id||null) : null,
         member_id: state.me?state.me.id:null, kind, amount,
         description:$('tx-desc').value.trim()||null, tx_date:$('tx-date').value,
+        detraibile: kind==='uscita' && $('tx-detraibile').checked,
       };
       // se è una busta, salvo il riferimento nel campo budget appropriato
       if(isBud){ if(kind==='uscita') payload.from_budget=selId; else payload.to_budget=selId; }
@@ -1542,3 +1574,10 @@ function openContoDetail(a){
 }
 $('conto-close').addEventListener('click', ()=>$('conto-modal').classList.add('hidden'));
 $('conto-modal').addEventListener('click', e=>{ if(e.target.id==='conto-modal') $('conto-modal').classList.add('hidden'); });
+
+// movimento a mano: scegliendo la busta Spese mediche, "detraibile" si spunta da solo
+{ const _ta=$('tx-account'); if(_ta) _ta.addEventListener('change', ()=>{
+  const v=_ta.value||''; if(!v.startsWith('bud:')) return;
+  const b=soldi.budgets.find(x=>String(x.id)===v.slice(4));
+  if(spIsDetraibile(b)) $('tx-detraibile').checked=true;
+}); }

@@ -304,6 +304,8 @@
 
       <div class="sub" id="sol-mov">
         <div class="sec-row"><h2>Movimenti</h2><button class="editbtn" id="sol-add-tx">+ Aggiungi</button></div>
+        <select class="field" id="mov-filter" style="margin-bottom:10px;"></select>
+        <div id="mov-total" style="font-size:13px;margin:0 4px 8px;display:none;"></div>
         <div class="card" id="sol-txlist" style="padding:6px 16px;"></div>
       </div>
 
@@ -555,6 +557,7 @@
       </div>
       <label class="field-label">Data</label>
       <input class="field" id="tx-date" type="date">
+      <label class="checkbox-row" id="tx-detr-row"><input type="checkbox" id="tx-detraibile"> Detraibile (scontrino per il 730)</label>
       <button class="btn-primary" id="tx-save">Salva</button>
       <button class="btn-ghost" id="tx-delete" style="margin-top:8px;display:none;color:#e23b5a;border-color:#e23b5a;">Elimina movimento</button>
       <button class="btn-ghost" id="tx-cancel" style="margin-top:8px;">Annulla</button>
