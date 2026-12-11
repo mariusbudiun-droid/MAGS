@@ -771,3 +771,51 @@ applyTheme('aurora','system');  // tema neutro finché non carico il profilo
 boot();
 // imposta subito la versione se il DOM è già pronto
 (()=>{ const vt=$('version-tag'); if(vt) vt.textContent = 'MAGS · v'+MAGS_CONFIG.APP_VERSION; const vf=$('version-foot'); if(vf) vf.textContent='v'+MAGS_CONFIG.APP_VERSION; })();
+
+// ===== NOTIFICHE (Web Push) =====
+// Il telefono si iscrive una volta; ogni mattina il server manda l'avviso delle scadenze.
+function pushKey(b64){
+  const pad='='.repeat((4-b64.length%4)%4);
+  const raw=atob((b64+pad).replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));
+}
+async function pushStato(){
+  const el=$('push-stato'), btn=$('push-attiva'); if(!el||!btn) return;
+  if(!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)){
+    btn.disabled=true; el.textContent='Per le notifiche apri MAGS dall\'icona sulla schermata Home (non da Safari).'; return;
+  }
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=await reg.pushManager.getSubscription();
+    if(sub && Notification.permission==='granted'){
+      btn.textContent='🔔 Notifiche attive ✓ (tocca per riprovare)';
+      el.textContent='Ogni mattina alle 8 arriva l\'avviso delle scadenze di oggi, domani e tra 3 giorni.';
+    }
+  }catch(e){}
+}
+async function attivaNotifiche(){
+  const el=$('push-stato'), btn=$('push-attiva');
+  try{
+    if(!('serviceWorker' in navigator) || !('PushManager' in window)) { await pushStato(); return; }
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){ el.textContent='Notifiche non permesse. Vai in Settings › Notifications › MAGS e attiva Allow Notifications.'; return; }
+    btn.disabled=true; btn.textContent='Attivazione…';
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: pushKey(MAGS_CONFIG.VAPID_PUBLIC_KEY) });
+    const j=sub.toJSON();
+    const { error } = await sb.from('push_subscriptions').upsert({
+      household_id: state.household.id, member_id: state.me ? state.me.id : null, user_id: state.user.id,
+      endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth
+    }, { onConflict:'endpoint' });
+    if(error) throw error;
+    await reg.showNotification('MAGS', { body:'Notifiche attive ✓', icon:'icons/icon-192.png' });
+    btn.textContent='🔔 Notifiche attive ✓ (tocca per riprovare)';
+    el.textContent='Fatto. Ogni mattina alle 8 arriva l\'avviso delle scadenze di oggi, domani e tra 3 giorni.';
+  }catch(err){ el.textContent='Errore: '+(err.message||err); btn.textContent='🔔 Attiva notifiche su questo telefono'; }
+  btn.disabled=false;
+}
+document.addEventListener('click', e=>{
+  if(e.target.id==='push-attiva') attivaNotifiche();
+  if(e.target.id==='home-open-settings') pushStato();
+});
