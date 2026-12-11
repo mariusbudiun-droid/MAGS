@@ -72,7 +72,9 @@ function isAccantonamento(b){ return !!b && b.kind==='accantonamento'; }
 function contoComune(){ return soldi.accounts.find(a=>a.kind==='comune')||soldi.accounts[0]; }
 function contoDiBusta(b){ return (b && b.account_id && soldi.accounts.find(a=>a.id===b.account_id)) || contoComune(); }
 // conti le cui parti NON si vedono nella scheda Buste (si gestiscono toccando il conto)
-const CONTI_FUORI_DA_BUSTE=['Risparmi'];
+const CONTI_FUORI_DA_BUSTE=['Risparmi','Bambini'];
+// conti le cui parti in banca sono conti separati (bonifico per ciascuna parte)
+const CONTI_PARTI_SEPARATE=['Bambini'];
 function bustaNascosta(b){ const c=contoDiBusta(b); return isAccantonamento(b) && !!c && c.kind!=='comune' && CONTI_FUORI_DA_BUSTE.includes(c.name); }
 function busteDelConto(a){ const com=contoComune(); return soldi.budgets.filter(b=>{ const c=contoDiBusta(b); return c && a && c.id===a.id; }); }
 function thisMonthTx(){
@@ -1159,7 +1161,7 @@ function stipCalcolo(){
   ricariche.forEach(r=>{
     if(!(r.amt>0)) return;
     const b=soldi.budgets.find(x=>String(x.id)===String(r.id)); const c=contoDiBusta(b);
-    if(c && acc && c.id!==acc.id){ bonifici[c.name]=(bonifici[c.name]||0)+r.amt; }
+    if(c && acc && c.id!==acc.id){ const k=CONTI_PARTI_SEPARATE.includes(c.name)?`${bustaName(b)} (${c.name})`:c.name; bonifici[k]=(bonifici[k]||0)+r.amt; }
   });
   return { stip, acc, ricariche, totRic, dopo, bonifici };
 }

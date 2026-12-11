@@ -12,4 +12,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta47 | 11/12/2026 | efa97f0 | branch `backup-beta47` | buste senza categorie (richiede sql/2026-12-11_buste.sql) |
 | beta48 | 11/12/2026 | fb3ed47 | branch `backup-beta48` | pagina Buste: + Spesa (anche divisa), avvisi, copertura busta in rosso, strumenti in Impostazioni |
 | beta49 | 11/12/2026 | 2ec637d | branch `backup-beta49` | accantonamenti dentro i conti (Risparmi, Bambini), bonifici allo stipendio (richiede sql/2026-12-11_conti_accantonamenti.sql) |
-| beta50 | 11/12/2026 | (questo) | – | Risparmi fuori dalla scheda Buste: si gestisce toccando il conto |
+| beta50 | 11/12/2026 | fc22f50 | branch `backup-beta50` | Risparmi fuori dalla scheda Buste: si gestisce toccando il conto |
+| beta51 | 11/12/2026 | (questo) | – | anche Bambini fuori dalla scheda Buste; bonifici separati per Alice e Samuel |
