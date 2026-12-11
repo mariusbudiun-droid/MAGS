@@ -254,8 +254,8 @@ function kidBar(memberId, dateStr){
     if(!cols.includes(c)) cols.push(c);
   });
   if(cols.length) return { colors:cols.slice(0,2), dashed:false };
-  const aCasa = isWeekend(dateStr) || (calExceptions||[]).some(x=> x.member_id===memberId && dateStr>=x.start_date && dateStr<=x.end_date);
-  return aCasa ? { colors:[COL_VERDE], dashed:false } : null;
+  // niente scuola né attività = a casa (weekend, vacanze, o non va ancora al nido)
+  return { colors:[COL_VERDE], dashed:false };
 }
 // HTML dei 4 bordi (sinistra Marius, destra Giada, sotto Alice, sopra Samuel)
 function sideBarsHtml(dateStr){
@@ -491,8 +491,8 @@ function calNavigate(dir){
   const v = state.cal.view;
   if(v==='mese'){
     const sel=new Date(state.cal.selDate+'T12:00:00');
-    sel.setMonth(sel.getMonth()+dir);
-    state.cal.selDate = ymd(sel.getFullYear(), sel.getMonth(), Math.min(sel.getDate(), new Date(sel.getFullYear(),sel.getMonth()+1,0).getDate()));
+    const giorno=sel.getDate(); sel.setDate(1); sel.setMonth(sel.getMonth()+dir);
+    state.cal.selDate = ymd(sel.getFullYear(), sel.getMonth(), Math.min(giorno, new Date(sel.getFullYear(),sel.getMonth()+1,0).getDate()));
   } else if(v==='settimana'){
     state.cal.weekStart = addDays(state.cal.weekStart, dir*7);
     state.cal.selDate = state.cal.weekStart;
@@ -504,6 +504,17 @@ function calNavigate(dir){
 }
 $('cal-prev').addEventListener('click', ()=>calNavigate(-1));
 $('cal-next').addEventListener('click', ()=>calNavigate(1));
+// swipe a destra/sinistra sul mese o sulla settimana: uno per volta
+['cal-month','cal-week'].forEach(id=>{
+  const el=$(id); if(!el) return;
+  let x0=null, y0=null;
+  el.addEventListener('touchstart', e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; }, { passive:true });
+  el.addEventListener('touchend', e=>{
+    if(x0===null) return;
+    const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
+    if(Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.5) calNavigate(dx<0 ? 1 : -1);
+  }, { passive:true });
+});
 
 // selettore vista
 document.querySelectorAll('#cal-viewseg .vseg-opt').forEach(b=>{
