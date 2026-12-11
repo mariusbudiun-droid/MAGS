@@ -518,6 +518,10 @@ async function fetchAllTransactions(){
 // RICALCOLO SILENZIOSO: rifà tutti i saldi dai movimenti. Va chiamato dopo ogni operazione.
 async function syncBalancesFromLedger(){
   const txs = await fetchAllTransactions();
+  // PROTEZIONE: se non trovo nessun movimento ma i saldi salvati non sono zero,
+  // non sovrascrivo niente (meglio un saldo vecchio che tutto azzerato).
+  const haSaldi = soldi.accounts.some(a=>+a.balance) || soldi.budgets.some(b=>+b.balance);
+  if(!txs.length && haSaldi){ console.warn('sync saltato: nessun movimento letto'); return; }
   const { acc, bud } = computeLedgerBalances(txs);
   const r=n=>Math.round(n*100)/100;
   for(const a of soldi.accounts){ await sbRetry(()=>sb.from('accounts').update({ balance:r(acc[a.id]) }).eq('id', a.id)); }
@@ -551,7 +555,11 @@ const _allineaBtn=$('sol-allinea'); if(_allineaBtn) _allineaBtn.addEventListener
 
 async function recalcAllBalances(){
   let accSum, budSum;
-  try{ ({ acc:accSum, bud:budSum } = computeLedgerBalances(await fetchAllTransactions())); }
+  try{
+    const txs = await fetchAllTransactions();
+    if(!txs.length){ alert('Non trovo nessun movimento: il ricalcolo darebbe tutto a zero, quindi non faccio niente.'); return; }
+    ({ acc:accSum, bud:budSum } = computeLedgerBalances(txs));
+  }
   catch(err){ alert('Errore nella lettura dei movimenti: '+(err.message||err)); return; }
   // anteprima
   const round=n=>Math.round(n*100)/100;
