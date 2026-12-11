@@ -623,3 +623,4 @@ input[type="date"], input[type="time"]{max-width:100%;width:100%;min-width:0;box
 .disp-row.st-finito .nm{color:#e23b5a;font-weight:700;}
 .disp-row.st-poco .nm{color:#c26a00;font-weight:600;}
 .disp-row .del{background:none;border:none;color:var(--ink-soft);font-size:20px;cursor:pointer;}
+.schrow .bell{background:none;border:none;font-size:18px;cursor:pointer;padding:0 6px;}

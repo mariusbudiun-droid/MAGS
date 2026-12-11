@@ -28,4 +28,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta63 | 11/12/2026 | 9727c2f | branch `backup-beta63` | Menù: piatti frequenti in un menù a rotella |
 | beta64 | 11/12/2026 | aebe7e7 | branch `backup-beta64` | Dispensa "A casa" (c è / sta finendo / finito → lista Spesa), busta Spesa sopra la lista, ingredienti dei piatti e "Aggiungi ingredienti della settimana" (richiede sql/2026-12-11_dispensa.sql) |
 | beta65 | 11/12/2026 | 15e562b | – | Menù: ingredienti ricavati dal nome del piatto se non è in archivio |
-| beta66 | 11/12/2026 | (questo) | – | Cotolette comprate già pronte |
+| beta66 | 11/12/2026 | c60542a | branch `backup-beta66` | Cotolette comprate già pronte |
+| beta67 | 11/12/2026 | (questo) | – | Orari: notifiche disattivabili (🔔/🔕), periodi separati per anno; sql/2026-12-11_notifiche_orari.sql eseguito |

@@ -1005,16 +1005,32 @@ function renderSchList(list){
   const wrap=$('sch-list'); wrap.innerHTML='';
   if(list.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna attività. Tocca + per aggiungere scuola, nuoto, ecc.</div>'; return; }
   // raggruppa per label
+  // raggruppa per nome + periodo (così la scuola dell'anno scorso resta separata)
   const byLabel={};
-  list.forEach(s=>{ (byLabel[s.label||'Attività'] ||= []).push(s); });
-  Object.entries(byLabel).forEach(([label, items])=>{
+  list.forEach(s=>{ (byLabel[(s.label||'Attività')+'|'+(s.start_date||'')+'|'+(s.end_date||'')] ||= []).push(s); });
+  const fmtD=d=>d?d.split('-').reverse().join('/'):'';
+  Object.entries(byLabel).sort((a,b)=>(b[1][0].end_date||'9999').localeCompare(a[1][0].end_date||'9999')).forEach(([key, items])=>{
+    const label=key.split('|')[0];
+    const finito = items[0].end_date && items[0].end_date < todayYmd();
+    const periodo = items[0].end_date ? (finito?' · finito il ':' · fino al ')+fmtD(items[0].end_date) : '';
+    const notif = items.every(i=>i.notify!==false);
     const giorni = items.map(i=>WD_SHORT.find(([w])=>w===i.weekday)?.[1]).filter(Boolean).join(', ');
     const orario = items[0].start_time ? `${(items[0].start_time||'').slice(0,5)}–${(items[0].end_time||'').slice(0,5)}` : '';
     const icon = /scuola/i.test(label)?'🏫':/nuoto/i.test(label)?'🏊':/ginnast/i.test(label)?'🤸':/calcio/i.test(label)?'⚽':/danza|ballo/i.test(label)?'🩰':/musica/i.test(label)?'🎵':'📌';
     const row=document.createElement('div'); row.className='schrow';
     row.innerHTML=`<div class="si">${icon}</div>
-      <div class="grow"><div class="sn">${label}</div><div class="sm">${giorni}${orario?' · '+orario:''}</div></div>
+      <div class="grow"><div class="sn">${label}</div><div class="sm">${giorni}${orario?' · '+orario:''}${periodo}</div></div>
+      ${finito?'':`<button class="bell" title="Notifiche">${notif?'🔔':'🔕'}</button>`}
       <button class="del">×</button>`;
+    if(finito) row.style.opacity='.5';
+    const bell=row.querySelector('.bell');
+    if(bell) bell.onclick=async (e)=>{
+      e.stopPropagation();
+      const v=!notif; bell.textContent=v?'🔔':'🔕';
+      const { error } = await sb.from('member_schedules').update({ notify:v }).in('id', items.map(i=>i.id));
+      if(error){ alert('Errore: '+error.message); }
+      loadScuola();
+    };
     row.querySelector('.del').onclick=async (e)=>{
       e.stopPropagation();
       if(!confirm(`Eliminare "${label}"?`)) return;
@@ -1050,8 +1066,11 @@ function renderExcList(list){
 
 // ---- modal attività ----
 let editingActLabel = null;
+let editingActItems = null;
 function openActModal(label, items){
   editingActLabel = label || null;
+  editingActItems = items || null;
+  $('act-notify').checked = !items || items.every(i=>i.notify!==false);
   $('act-modal-title').textContent = label ? 'Modifica attività' : 'Nuova attività';
   $('act-label').value = label || '';
   // giorni
@@ -1086,19 +1105,18 @@ $('act-save').addEventListener('click', async ()=>{
   const sd=$('act-from').value||null, ed=$('act-to').value||null;
 
   // se sto modificando, rimuovo le righe vecchie di quel label
-  if(editingActLabel){
-    const { data: old } = await sb.from('member_schedules').select('id').eq('member_id',schMemberId).eq('label',editingActLabel);
-    for(const o of (old||[])){ await sb.from('member_schedules').delete().eq('id',o.id); }
+  if(editingActItems){
+    for(const o of editingActItems){ await sb.from('member_schedules').delete().eq('id',o.id); }
   }
-  const rows = days.map(wd=>({ member_id:schMemberId, weekday:wd, start_time:st, end_time:en, label, kind, start_date:sd, end_date:ed, active:true }));
+  const notify=$('act-notify').checked;
+  const rows = days.map(wd=>({ member_id:schMemberId, weekday:wd, start_time:st, end_time:en, label, kind, start_date:sd, end_date:ed, active:true, notify }));
   const { error } = await sb.from('member_schedules').insert(rows);
   if(error){ showError('act-error','Errore: '+error.message); return; }
   $('act-modal').classList.add('hidden'); loadScuola();
 });
 $('act-delete').addEventListener('click', async ()=>{
-  if(!editingActLabel) return;
-  const { data: old } = await sb.from('member_schedules').select('id').eq('member_id',schMemberId).eq('label',editingActLabel);
-  for(const o of (old||[])){ await sb.from('member_schedules').delete().eq('id',o.id); }
+  if(!editingActItems) return;
+  for(const o of editingActItems){ await sb.from('member_schedules').delete().eq('id',o.id); }
   $('act-modal').classList.add('hidden'); loadScuola();
 });
 
