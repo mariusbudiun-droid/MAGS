@@ -95,7 +95,10 @@ begin
     into v_items
     from d join ins on ins.event_id = d.event_id and ins.tipo = d.tipo
     join mags_app.push_subscriptions s on s.household_id = d.household_id
-   where d.membri is null or s.member_id is null or s.member_id = any(d.membri);
+   where d.membri is null or s.member_id is null or s.member_id = any(d.membri)
+      -- se c'è di mezzo un bambino lo sanno entrambi i genitori (non vale per il lavoro)
+      or (d.tipo <> 'lavoro_90' and exists (select 1 from mags_app.members m
+            where m.id = any(d.membri) and m.member_type in ('bambino', 'neonato')));
   return jsonb_build_object('vapid_private', (select value from mags_app.app_secrets where name = 'vapid_private'),
                             'items', v_items);
 end $$;
