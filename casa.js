@@ -441,7 +441,8 @@ $('disp-new').addEventListener('keydown', e=>{ if(e.key==='Enter') dispAggiungi(
 
 // ---- menù settimanale ----
 const MEALS = [['pranzo','Pranzo'],['cena','Cena']];
-let menuWeekStart = null;      // lunedì della settimana mostrata
+let menuPast = false;          // mostra i 7 giorni precedenti
+let menuDays = 7;              // giorni mostrati da oggi in avanti
 let menuFrequenti = [];        // piatti più fatti (dallo storico)
 let menuVoli = {};             // { 'YYYY-MM-DD': [member,...] } chi vola quel giorno
 let menuPiatti = {};           // { 'nome piatto minuscolo': {id, name, ingredients[]} }
@@ -469,14 +470,14 @@ function menuMonday(dateStr){
 }
 
 async function loadMenu(){
-  if(!menuWeekStart) menuWeekStart = menuMonday(menuToday());
-  const da = menuAddDays(menuWeekStart, -7), a = menuAddDays(menuWeekStart, 8);
+  const oggi = menuToday();
+  const da = menuAddDays(oggi, -7), a = menuAddDays(oggi, menuDays+1);
   const hid = state.household.id;
   const [{ data }, { data: storico }, { data: lav }] = await Promise.all([
     sb.from('menu_entries').select('*').eq('household_id', hid).gte('entry_date', da).lt('entry_date', a).order('entry_date'),
     sb.from('menu_entries').select('dish').eq('household_id', hid).in('meal', ['pranzo','cena']).order('entry_date', { ascending:false }).limit(1500),
     sb.from('events').select('member_id,start_at,duty_type,note').eq('household_id', hid).eq('category','lavoro')
-      .gte('start_at', menuAddDays(menuWeekStart,-1)+'T00:00:00').lt('start_at', a+'T00:00:00'),
+      .gte('start_at', menuAddDays(oggi,-8)+'T00:00:00').lt('start_at', a+'T00:00:00'),
   ]);
   casaState.menu = data||[];
   const { data: piatti } = await sb.from('dishes').select('id,name,ingredients').eq('household_id', hid);
@@ -538,22 +539,19 @@ function menuDayNode(dateStr){
 
 function renderMenu(){
   const wrap=$('casa-menu-list'); wrap.innerHTML='';
-  const fine=menuAddDays(menuWeekStart,6);
-  const f=d=>new Date(d+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
-  const nav=document.createElement('div'); nav.className='menu-nav';
-  nav.innerHTML=`<button class="cal-nav" id="menu-prev">‹</button><div class="menu-week">${f(menuWeekStart)} – ${f(fine)}</div><button class="cal-nav" id="menu-next">›</button>`;
-  wrap.appendChild(nav);
-  nav.querySelector('#menu-prev').onclick=async()=>{ menuWeekStart=menuAddDays(menuWeekStart,-7); await loadMenu(); renderMenu(); };
-  nav.querySelector('#menu-next').onclick=async()=>{ menuWeekStart=menuAddDays(menuWeekStart,7); await loadMenu(); renderMenu(); };
-  if(menuWeekStart!==menuMonday(menuToday())){
-    const oggi=document.createElement('button'); oggi.className='btn-ghost'; oggi.textContent='↩︎ Torna a questa settimana'; oggi.style.marginBottom='8px';
-    oggi.onclick=async()=>{ menuWeekStart=menuMonday(menuToday()); await loadMenu(); renderMenu(); };
-    wrap.appendChild(oggi);
-  }
-  for(let i=0;i<7;i++) wrap.appendChild(menuDayNode(menuAddDays(menuWeekStart,i)));
-  const rip=document.createElement('button'); rip.className='btn-ghost'; rip.textContent='↻ Ripeti settimana scorsa'; rip.style.marginTop='8px';
-  rip.onclick=ripetiSettimana; wrap.appendChild(rip);
-  const ing=document.createElement('button'); ing.className='btn-ghost'; ing.textContent='🛒 Aggiungi ingredienti della settimana alla Spesa'; ing.style.marginTop='8px';
+  const oggi=menuToday();
+  const past=document.createElement('button'); past.className='btn-ghost'; past.style.marginBottom='8px';
+  past.textContent = menuPast ? '↓ Nascondi giorni precedenti' : '↑ Giorni precedenti';
+  past.onclick=()=>{ menuPast=!menuPast; renderMenu(); };
+  wrap.appendChild(past);
+  if(menuPast) for(let i=-7;i<0;i++) wrap.appendChild(menuDayNode(menuAddDays(oggi,i)));
+  for(let i=0;i<menuDays;i++) wrap.appendChild(menuDayNode(menuAddDays(oggi,i)));
+  const piu=document.createElement('button'); piu.className='btn-ghost'; piu.textContent='+ Altri giorni'; piu.style.marginTop='4px';
+  piu.onclick=async()=>{ menuDays+=7; await loadMenu(); renderMenu(); };
+  wrap.appendChild(piu);
+  const rip=document.createElement('button'); rip.className='btn-ghost'; rip.textContent='↻ Ripeti un periodo'; rip.style.marginTop='8px';
+  rip.onclick=openRipeti; wrap.appendChild(rip);
+  const ing=document.createElement('button'); ing.className='btn-ghost'; ing.textContent='🛒 Aggiungi ingredienti dei giorni mostrati alla Spesa'; ing.style.marginTop='8px';
   ing.onclick=ingredientiSettimana; wrap.appendChild(ing);
   const gf=document.createElement('button'); gf.className='btn-ghost'; gf.textContent='⚙︎ Cibi che gonfiano'; gf.style.marginTop='8px';
   gf.onclick=()=>{
@@ -600,7 +598,7 @@ function ingredientiDi(dish){
 async function ingredientiSettimana(){
   const lid=listaSpesaId(); if(!lid){ alert('Non trovo la lista Spesa.'); return; }
   const oggi=menuToday();
-  const piatti=casaState.menu.filter(e=>e.entry_date>=menuWeekStart && e.entry_date<=menuAddDays(menuWeekStart,6) && e.entry_date>=oggi && e.dish);
+  const piatti=casaState.menu.filter(e=>e.entry_date>=oggi && e.entry_date<menuAddDays(oggi,menuDays) && e.dish);
   const senza=new Set(), ingr=new Map();
   piatti.forEach(e=>{
     const { lista } = ingredientiDi(e.dish);
@@ -625,25 +623,45 @@ async function ingredientiSettimana(){
   alert('Fatto: li trovi nella lista Spesa.');
 }
 
-// copia pranzi e cene della settimana prima nei giorni ancora vuoti
-async function ripetiSettimana(){
-  const rows=[];
-  for(let i=0;i<7;i++){
-    const d=menuAddDays(menuWeekStart,i), prima=menuAddDays(d,-7);
-    MEALS.forEach(([meal])=>{
-      const src=menuEntry(prima,meal);
-      if(src && src.dish && !menuEntry(d,meal)){
-        let wd=new Date(d+'T12:00:00').getDay(); wd=wd===0?7:wd;
-        rows.push({ household_id:state.household.id, entry_date:d, weekday:wd, meal, dish:src.dish, variant_note:src.variant_note||null });
-      }
-    });
-  }
-  if(!rows.length){ alert('Niente da copiare: la settimana scorsa è vuota o questa è già piena.'); return; }
-  if(!confirm(`Copio ${rows.length} pasti della settimana scorsa nei giorni vuoti?`)) return;
-  const { error } = await sbRetry(()=>sb.from('menu_entries').insert(rows));
-  if(error){ alert('Errore: '+error.message); return; }
-  await loadMenu(); renderMenu();
+// ripeti un periodo: copia i pasti dal… al… a partire da un giorno, solo nei giorni vuoti
+function openRipeti(){
+  const oggi=menuToday();
+  $('rp-dal').value=menuAddDays(oggi,-14); $('rp-al').value=menuAddDays(oggi,-1); $('rp-da').value=oggi;
+  clearError('rp-error');
+  $('ripeti-modal').classList.remove('hidden');
 }
+$('rp-cancel').addEventListener('click', ()=>$('ripeti-modal').classList.add('hidden'));
+$('ripeti-modal').addEventListener('click', e=>{ if(e.target.id==='ripeti-modal') $('ripeti-modal').classList.add('hidden'); });
+$('rp-save').addEventListener('click', async ()=>{
+  const dal=$('rp-dal').value, al=$('rp-al').value, da=$('rp-da').value;
+  if(!dal||!al||!da||al<dal){ showError('rp-error','Controlla le date.'); return; }
+  const giorni=Math.round((new Date(al+'T12:00:00')-new Date(dal+'T12:00:00'))/86400000)+1;
+  if(giorni>42){ showError('rp-error','Massimo 6 settimane per volta.'); return; }
+  const fineDest=menuAddDays(da, giorni-1);
+  const hid=state.household.id;
+  const [{ data: src }, { data: dest }] = await Promise.all([
+    sb.from('menu_entries').select('*').eq('household_id',hid).gte('entry_date',dal).lte('entry_date',al).in('meal',['pranzo','cena']),
+    sb.from('menu_entries').select('entry_date,meal').eq('household_id',hid).gte('entry_date',da).lte('entry_date',fineDest),
+  ]);
+  const pieni=new Set((dest||[]).map(x=>x.entry_date+'|'+x.meal));
+  const rows=[];
+  (src||[]).forEach(e=>{
+    if(!e.dish) return;
+    const off=Math.round((new Date(e.entry_date+'T12:00:00')-new Date(dal+'T12:00:00'))/86400000);
+    const d=menuAddDays(da, off);
+    if(pieni.has(d+'|'+e.meal)) return;
+    let wd=new Date(d+'T12:00:00').getDay(); wd=wd===0?7:wd;
+    rows.push({ household_id:hid, entry_date:d, weekday:wd, meal:e.meal, dish:e.dish, variant_note:e.variant_note||null });
+  });
+  if(!rows.length){ showError('rp-error','Niente da copiare: il periodo è vuoto o i giorni di arrivo sono già pieni.'); return; }
+  const { error } = await sbRetry(()=>sb.from('menu_entries').insert(rows));
+  if(error){ showError('rp-error','Errore: '+error.message); return; }
+  $('ripeti-modal').classList.add('hidden');
+  const giorniMostrati=Math.round((new Date(fineDest+'T12:00:00')-new Date(menuToday()+'T12:00:00'))/86400000)+1;
+  if(giorniMostrati>menuDays) menuDays=Math.min(giorniMostrati, 49);
+  await loadMenu(); renderMenu();
+  alert(`Copiati ${rows.length} pasti dal ${da.split('-').reverse().join('/')} al ${fineDest.split('-').reverse().join('/')}.`);
+});
 
 let editingMenu = null;
 function renderMenuSugg(){
