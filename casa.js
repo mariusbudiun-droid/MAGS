@@ -612,9 +612,11 @@ async function ingredientiSettimana(){
   const aCasa=new Set((disp||[]).filter(x=>x.status==='ok').map(x=>x.name.trim().toLowerCase()));
   const inLista=new Set((gia||[]).filter(x=>!x.checked).map(x=>x.name.trim().toLowerCase()));
   const daAggiungere=[...ingr].filter(([k])=>!aCasa.has(k) && !inLista.has(k)).map(([,v])=>v);
-  const saltati=[...ingr.keys()].filter(k=>aCasa.has(k)||inLista.has(k)).length;
+  const giaCasa=[...ingr].filter(([k])=>aCasa.has(k)).map(([,v])=>v);
+  const giaLista=[...ingr].filter(([k])=>!aCasa.has(k) && inLista.has(k)).map(([,v])=>v);
   let msg = daAggiungere.length ? `Aggiungo alla Spesa ${daAggiungere.length} ingredienti:\n${daAggiungere.join(', ')}` : 'Niente da aggiungere.';
-  if(saltati) msg+=`\n\n(${saltati} già a casa o già in lista)`;
+  if(giaCasa.length) msg+=`\n\nNon aggiunti perché in "A casa" risultano verdi: ${giaCasa.join(', ')}. Se sono finiti, segnali gialli o rossi in "A casa" e vanno da soli nella Spesa.`;
+  if(giaLista.length) msg+=`\n\nGià nella lista: ${giaLista.join(', ')}`;
   if(senza.size) msg+=`\n\nPiatti senza ingredienti: ${[...senza].join(', ')}`;
   if(!daAggiungere.length){ alert(msg); return; }
   if(!confirm(msg)) return;
