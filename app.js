@@ -123,7 +123,7 @@ function applyTheme(fam, lum){
   document.body.dataset.lum = realLum;
   // theme-color della barra di sistema
   const tc = document.querySelector('meta[name="theme-color"]');
-  if(tc) tc.setAttribute('content', realLum==='dark' ? '#0f1424' : '#5b6cff');
+  if(tc) tc.setAttribute('content', fam==='vetro' ? (realLum==='dark' ? '#070a14' : '#eef1f8') : (realLum==='dark' ? '#0f1424' : '#5b6cff'));
 }
 // se sono in "sistema", reagisci al cambio del telefono
 sysMq.addEventListener('change', ()=>{
