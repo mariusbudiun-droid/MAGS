@@ -117,13 +117,25 @@ function clearError(id){ $(id).classList.add('hidden'); }
 // TEMA: applica famiglia + luminosità del membro corrente
 // ============================================================
 const sysMq = window.matchMedia('(prefers-color-scheme: dark)');
+// effetto vetro (Liquid Glass): si somma a qualsiasi tema, salvato su questo telefono
+function glassOn(){ try{ return localStorage.getItem('mags_glass')==='on'; }catch(e){ return false; } }
+function applyGlass(){ document.body.dataset.glass = glassOn() ? 'on' : 'off'; }
+function initGlassPicker(){
+  document.querySelectorAll('#theme-glass .theme-opt').forEach(b=>{
+    b.classList.toggle('on', (b.dataset.glass==='on')===glassOn());
+    b.onclick = ()=>{ try{ localStorage.setItem('mags_glass', b.dataset.glass); }catch(e){} applyGlass(); initGlassPicker(); };
+  });
+}
 function applyTheme(fam, lum){
+  // la beta72 aveva "Vetro" come tema a sé: diventa iOS + effetto vetro
+  if(fam==='vetro'){ fam='ios'; try{ if(!localStorage.getItem('mags_glass')) localStorage.setItem('mags_glass','on'); }catch(e){} }
   document.body.dataset.fam = fam || 'aurora';
+  applyGlass();
   const realLum = (lum === 'system' || !lum) ? (sysMq.matches ? 'dark' : 'light') : lum;
   document.body.dataset.lum = realLum;
   // theme-color della barra di sistema
   const tc = document.querySelector('meta[name="theme-color"]');
-  if(tc) tc.setAttribute('content', fam==='vetro' ? (realLum==='dark' ? '#070a14' : '#eef1f8') : (realLum==='dark' ? '#0f1424' : '#5b6cff'));
+  if(tc) tc.setAttribute('content', realLum==='dark' ? '#0f1424' : '#5b6cff');
 }
 // se sono in "sistema", reagisci al cambio del telefono
 sysMq.addEventListener('change', ()=>{
@@ -419,6 +431,7 @@ function renderHome(){
   renderHomeMembersOnly();
   renderFamiglia();
   initThemePicker();
+  initGlassPicker();
   loadHomeExtras();
   loadTodayStates();  // statepill veri (volo/scuola di oggi)
 }
