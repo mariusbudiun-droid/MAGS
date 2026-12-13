@@ -119,7 +119,15 @@ function clearError(id){ $(id).classList.add('hidden'); }
 const sysMq = window.matchMedia('(prefers-color-scheme: dark)');
 // effetto vetro (Liquid Glass): si somma a qualsiasi tema, salvato su questo telefono
 function glassOn(){ try{ return localStorage.getItem('mags_glass')==='on'; }catch(e){ return false; } }
-function applyGlass(){ document.body.dataset.glass = glassOn() ? 'on' : 'off'; }
+function applyGlass(){ document.body.dataset.glass = glassOn() ? 'on' : 'off'; syncChrome(); }
+// colore dietro la barra di stato = sfondo del tema (niente striscia bianca in alto)
+function syncChrome(){
+  const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+  if(!bg) return;
+  document.documentElement.style.background = bg;
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if(tc && document.body.dataset.glass==='on') tc.setAttribute('content', bg);
+}
 function initGlassPicker(){
   document.querySelectorAll('#theme-glass .theme-opt').forEach(b=>{
     b.classList.toggle('on', (b.dataset.glass==='on')===glassOn());
@@ -136,6 +144,7 @@ function applyTheme(fam, lum){
   // theme-color della barra di sistema
   const tc = document.querySelector('meta[name="theme-color"]');
   if(tc) tc.setAttribute('content', realLum==='dark' ? '#0f1424' : '#5b6cff');
+  syncChrome();
 }
 // se sono in "sistema", reagisci al cambio del telefono
 sysMq.addEventListener('change', ()=>{

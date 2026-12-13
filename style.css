@@ -631,19 +631,18 @@ input[type="date"], input[type="time"]{max-width:100%;width:100%;min-width:0;box
    Le superfici prendono i colori del tema, rese semitrasparenti.
    Regola: testo del tema (scuro su chiaro, chiaro su scuro).
    ============================================================ */
-body[data-glass="on"]{ --glass-blur:blur(22px) saturate(170%); --g-surface:color-mix(in srgb,var(--surface) 76%,transparent); --g-surface2:color-mix(in srgb,var(--surface) 55%,transparent); --g-modal:color-mix(in srgb,var(--bg) 90%,transparent); }
+body[data-glass="on"]{ --glass-blur:blur(22px) saturate(170%); --g-surface:color-mix(in srgb,var(--surface) 70%,transparent); --g-surface2:color-mix(in srgb,var(--surface) 48%,transparent); --g-modal:color-mix(in srgb,var(--bg) 90%,transparent); }
 body[data-glass="on"][data-lum="light"]{ --glass-edge:rgba(255,255,255,.8); --glass-hi:inset 0 1px 0 rgba(255,255,255,.9); }
-body[data-glass="on"][data-lum="dark"]{ --glass-edge:rgba(255,255,255,.14); --glass-hi:inset 0 1px 0 rgba(255,255,255,.12); }
+body[data-glass="on"][data-lum="dark"]{ --blob:55%; --blob2:42%; --glass-edge:rgba(255,255,255,.14); --glass-hi:inset 0 1px 0 rgba(255,255,255,.12); }
 
 /* sfondo: macchie morbide coi colori del tema, fisse dietro tutto */
 body[data-glass="on"]{background:transparent;}
-html:has(body[data-glass="on"]){background:var(--bg);}
 body[data-glass="on"]::before{content:'';position:fixed;inset:-10%;z-index:-1;pointer-events:none;
   background:
-    radial-gradient(40% 35% at 15% 10%, color-mix(in srgb,var(--accent) 30%,transparent) 0%, transparent 70%),
-    radial-gradient(45% 40% at 90% 28%, color-mix(in srgb,var(--accent-2) 30%,transparent) 0%, transparent 70%),
-    radial-gradient(50% 40% at 25% 85%, color-mix(in srgb,var(--accent-2) 22%,transparent) 0%, transparent 70%),
-    radial-gradient(40% 35% at 88% 90%, color-mix(in srgb,var(--accent) 22%,transparent) 0%, transparent 70%),
+    radial-gradient(45% 38% at 12% 8%, color-mix(in srgb,var(--accent) var(--blob,42%),transparent) 0%, transparent 72%),
+    radial-gradient(48% 42% at 92% 28%, color-mix(in srgb,var(--accent-2) var(--blob,42%),transparent) 0%, transparent 72%),
+    radial-gradient(52% 42% at 22% 82%, color-mix(in srgb,var(--accent-2) var(--blob2,32%),transparent) 0%, transparent 72%),
+    radial-gradient(44% 38% at 88% 92%, color-mix(in srgb,var(--accent) var(--blob2,32%),transparent) 0%, transparent 72%),
     var(--bg);}
 
 /* superfici di vetro */
@@ -724,7 +723,28 @@ body[data-glass="on"] .theme-opt.on{background:var(--accent);color:var(--accent-
 body[data-glass="on"] .mg-cell{background:var(--g-surface);}
 body[data-glass="on"] .mg-cell.sel .mg-n{color:var(--accent-ink)!important;}
 
+/* iOS + vetro: identico alla beta72 (sfondo azzurro/lilla/pesca, vetro chiaro) */
+body[data-fam="ios"][data-glass="on"]{ --radius:24px; --av-r:50%; --pill:999px; --grad:linear-gradient(135deg,#0a5fd6,#4f46e5); }
+body[data-fam="ios"][data-glass="on"][data-lum="light"]{ --bg:#eef1f8; --g-surface:rgba(255,255,255,.72); --g-surface2:rgba(255,255,255,.55); --g-modal:rgba(244,246,252,.9);
+  --ink:#0b0d14; --ink-soft:#454b5e; --line:rgba(40,50,90,.13); --line-soft:rgba(40,50,90,.08); --accent:#0a5fd6; --accent-2:#4f46e5; --accent-ink:#fff; --shadow:0 8px 28px rgba(30,40,90,.12); }
+body[data-fam="ios"][data-glass="on"][data-lum="dark"]{ --bg:#070a14; --g-surface:rgba(28,32,50,.66); --g-surface2:rgba(255,255,255,.09); --g-modal:rgba(18,22,38,.92);
+  --ink:#f4f6fb; --ink-soft:#b8bfd2; --line:rgba(255,255,255,.14); --line-soft:rgba(255,255,255,.08); --accent:#5aa9ff; --accent-2:#a5b4fc; --accent-ink:#04101f; --shadow:0 10px 32px rgba(0,0,0,.5); }
+body[data-fam="ios"][data-glass="on"]::before{
+  background:
+    radial-gradient(40% 35% at 15% 10%, #b8d3ff 0%, transparent 70%),
+    radial-gradient(45% 40% at 90% 25%, #e2cbff 0%, transparent 70%),
+    radial-gradient(50% 40% at 30% 85%, #ffd8c4 0%, transparent 70%),
+    radial-gradient(40% 35% at 85% 90%, #bfeee6 0%, transparent 70%),
+    #eef1f8;}
+body[data-fam="ios"][data-glass="on"][data-lum="dark"]::before{
+  background:
+    radial-gradient(40% 35% at 15% 10%, #1c3470 0%, transparent 70%),
+    radial-gradient(45% 40% at 90% 25%, #3b1f66 0%, transparent 70%),
+    radial-gradient(50% 40% at 30% 85%, #4a2418 0%, transparent 70%),
+    radial-gradient(40% 35% at 85% 90%, #0f4044 0%, transparent 70%),
+    #070a14;}
+
 /* chi ha "Reduce Transparency" attivo su iPhone: superfici piene */
 @media (prefers-reduced-transparency: reduce){
-  body[data-glass="on"]{--g-surface:var(--surface);--g-surface2:var(--surface2);--g-modal:var(--bg);}
+  body[data-glass="on"]{--g-surface:var(--surface)!important;--g-surface2:var(--surface2)!important;--g-modal:var(--bg)!important;}
 }

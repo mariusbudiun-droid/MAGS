@@ -35,4 +35,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta70 | 12/12/2026 | 2b929f8 | branch `backup-beta70` | Menù: si apre da oggi (giorni precedenti / altri giorni), "Ripeti un periodo" dal… al… |
 | beta71 | 12/12/2026 | 3994a55 | branch `backup-beta71` | Ingredienti: il messaggio dice per nome cosa non aggiunge perché già a casa |
 | beta72 | 13/12/2026 | 3db3f47 | – | Tema "Vetro" (stile iOS 27 Liquid Glass), chiaro e scuro, scelto in Impostazioni › Famiglia tema; nessun SQL |
-| beta73 | 13/12/2026 | (questo) | – | Vetro diventa un interruttore "Effetto vetro" che si somma a ogni tema (salvato sul telefono); chi aveva il tema Vetro passa a iOS + vetro |
+| beta73 | 13/12/2026 | 2eba7c2 | – | Vetro diventa un interruttore "Effetto vetro" che si somma a ogni tema (salvato sul telefono); chi aveva il tema Vetro passa a iOS + vetro |
+| beta74 | 13/12/2026 | (questo) | – | Vetro: iOS + vetro identico alla beta72, vetro più marcato sugli altri temi, niente striscia bianca in alto (sfondo pagina = sfondo tema) |
