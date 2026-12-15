@@ -119,7 +119,19 @@ function clearError(id){ $(id).classList.add('hidden'); }
 const sysMq = window.matchMedia('(prefers-color-scheme: dark)');
 // effetto vetro (Liquid Glass): si somma a qualsiasi tema, salvato su questo telefono
 function glassOn(){ try{ return localStorage.getItem('mags_glass')==='on'; }catch(e){ return false; } }
-function applyGlass(){ document.body.dataset.glass = glassOn() ? 'on' : 'off'; syncChrome(); }
+function applyGlass(){ document.body.dataset.glass = glassOn() ? 'on' : 'off'; applyGlassLevel(); syncChrome(); }
+// trasparenza del vetro: 0 = più pieno, 100 = più trasparente (40 = aspetto di prima). Per telefono.
+const GLASS_LVL_DEF = 40;
+function glassLevel(){ try{ const v=parseInt(localStorage.getItem('mags_glass_lvl'),10); return isNaN(v)?GLASS_LVL_DEF:Math.max(0,Math.min(100,v)); }catch(e){ return GLASS_LVL_DEF; } }
+function applyGlassLevel(){
+  const t=glassLevel(), st=document.body.style;
+  // più trasparente = più sfocato, così il testo resta leggibile
+  const a=Math.round(90 - t*0.45);          // superfici: 90% → 45%
+  st.setProperty('--g-a', a+'%');
+  st.setProperty('--g-a2', Math.max(30, a-20)+'%');
+  st.setProperty('--g-am', Math.round(96 - t*0.1)+'%');   // finestre: sempre quasi piene
+  st.setProperty('--g-blur', Math.round(12 + t*0.3)+'px'); // 12px → 42px
+}
 // colore dietro la barra di stato = sfondo del tema (niente striscia bianca in alto)
 function syncChrome(){
   const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim();
@@ -133,6 +145,10 @@ function initGlassPicker(){
     b.classList.toggle('on', (b.dataset.glass==='on')===glassOn());
     b.onclick = ()=>{ try{ localStorage.setItem('mags_glass', b.dataset.glass); }catch(e){} applyGlass(); initGlassPicker(); };
   });
+  const wrap=document.getElementById('glass-level-wrap'), r=document.getElementById('glass-level'), rs=document.getElementById('glass-level-reset');
+  if(wrap) wrap.classList.toggle('hidden', !glassOn());
+  if(r){ r.value=glassLevel(); r.oninput=()=>{ try{ localStorage.setItem('mags_glass_lvl', r.value); }catch(e){} applyGlassLevel(); }; }
+  if(rs) rs.onclick=()=>{ try{ localStorage.removeItem('mags_glass_lvl'); }catch(e){} applyGlassLevel(); if(r) r.value=glassLevel(); };
 }
 function applyTheme(fam, lum){
   // la beta72 aveva "Vetro" come tema a sé: diventa iOS + effetto vetro
@@ -734,14 +750,31 @@ document.addEventListener('change', (e)=>{
   }
 });
 
+// Impostazioni: elenco di voci (home) e una pagina per ogni gruppo, come in iOS
+function settingsPage(name){
+  const modal=$('settings-modal'); if(!modal) return;
+  let title='Impostazioni';
+  modal.querySelectorAll('.set-page').forEach(p=>{
+    const on=p.dataset.page===name;
+    p.classList.toggle('hidden',!on);
+    if(on && p.dataset.title) title=p.dataset.title;
+  });
+  $('settings-title').textContent=title;
+  $('settings-back').style.visibility = name==='home' ? 'hidden' : 'visible';
+  const body=$('settings-body'); if(body) body.scrollTop=0;
+}
+
 // scorciatoie dai blocchi home
 document.addEventListener('click', (e)=>{
   if(e.target.id==='home-goto-cal'){ document.querySelector('#tabbar .tab[data-v="cal"]').click(); }
   if(e.target.id==='home-goto-soldi'){ document.querySelector('#tabbar .tab[data-v="soldi"]').click(); }
   if(e.target.id==='home-goto-menu'){ document.querySelector('#tabbar .tab[data-v="casa"]').click(); const s=document.querySelector('#casa-subnav .s[data-s="casa-menu"]'); if(s) s.click(); }
   if(e.target.id==='home-goto-bills'){ document.querySelector('#tabbar .tab[data-v="soldi"]').click(); const s=document.querySelector('#soldi-subnav .s[data-s="sol-bol"]'); if(s) s.click(); }
-  if(e.target.id==='home-open-settings'){ $('settings-modal').classList.remove('hidden'); refreshPatternToggle(); }
+  if(e.target.id==='home-open-settings'){ settingsPage('home'); $('settings-modal').classList.remove('hidden'); refreshPatternToggle(); }
   if(e.target.id==='settings-close'){ $('settings-modal').classList.add('hidden'); }
+  if(e.target.id==='settings-back'){ settingsPage('home'); }
+  const setRow=e.target.closest&&e.target.closest('[data-setpage]');
+  if(setRow){ settingsPage(setRow.dataset.setpage); }
   if(e.target.id==='settings-modal'){ $('settings-modal').classList.add('hidden'); }
   if(e.target.id==='toggle-pattern'){
     const on = localStorage.getItem('mags_pattern')==='1';

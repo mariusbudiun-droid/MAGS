@@ -112,60 +112,86 @@
     </div>
   </div>
 
-  <!-- Modal impostazioni / tema -->
+  <!-- Modal impostazioni: elenco di voci che aprono una pagina (stile Impostazioni di iOS) -->
   <div class="modal hidden" id="settings-modal">
-    <div class="modal-card">
-      <h2 class="modal-title">Impostazioni</h2>
-      <label class="field-label">Famiglia tema</label>
-      <div class="theme-grid" id="theme-fam">
-        <button class="theme-opt" data-fam="soft">Soft</button>
-        <button class="theme-opt" data-fam="aurora">Aurora</button>
-        <button class="theme-opt" data-fam="linen">Linen</button>
-        <button class="theme-opt" data-fam="cockpit">Cockpit</button>
-        <button class="theme-opt" data-fam="inchiostro">Inchiostro</button>
-        <button class="theme-opt" data-fam="bosco">Bosco</button>
-        <button class="theme-opt" data-fam="notte">Notte</button>
-        <button class="theme-opt" data-fam="ciliegia">Ciliegia</button>
-        <button class="theme-opt" data-fam="agrume">Agrume</button>
-        <button class="theme-opt" data-fam="sabbia">Sabbia</button>
-        <button class="theme-opt" data-fam="neve">Neve</button>
-        <button class="theme-opt" data-fam="porcellana">Porcellana</button>
-        <button class="theme-opt" data-fam="ios">iOS</button>
+    <div class="modal-card set-card">
+      <div class="set-head">
+        <button class="set-back" id="settings-back" style="visibility:hidden">‹ Indietro</button>
+        <h2 class="set-title" id="settings-title">Impostazioni</h2>
+        <button class="set-close" id="settings-close">Chiudi</button>
       </div>
-      <label class="field-label">Luminosità</label>
-      <div class="theme-grid three" id="theme-lum">
-        <button class="theme-opt" data-lum="light">☀ Chiaro</button>
-        <button class="theme-opt" data-lum="dark">🌙 Scuro</button>
-        <button class="theme-opt" data-lum="system">⚙ Sistema</button>
+      <div class="set-body" id="settings-body">
+        <div class="set-page" data-page="home">
+          <div class="set-list">
+          <button class="set-row" data-setpage="aspetto"><span class="set-ic">🎨</span><span class="set-tx"><b>Aspetto</b><small>Tema, luminosità, vetro, colore</small></span><span class="set-chev">›</span></button>
+          <button class="set-row" data-setpage="calendario"><span class="set-ic">📅</span><span class="set-tx"><b>Calendario</b><small>Proiezione dei turni</small></span><span class="set-chev">›</span></button>
+          <button class="set-row" data-setpage="notifiche"><span class="set-ic">🔔</span><span class="set-tx"><b>Notifiche</b><small>Avvisi su questo telefono</small></span><span class="set-chev">›</span></button>
+          <button class="set-row" data-setpage="backup"><span class="set-ic">⬇︎</span><span class="set-tx"><b>Backup</b><small>Copia di sicurezza</small></span><span class="set-chev">›</span></button>
+          <button class="set-row" data-setpage="avanzate"><span class="set-ic">🛠</span><span class="set-tx"><b>Strumenti avanzati</b><small>Solo se un saldo non torna</small></span><span class="set-chev">›</span></button>
+          </div>
+          <button class="btn-ghost" id="btn-logout" style="margin-top:22px;">Esci</button>
+          <div class="version-tag" id="version-tag">MAGS</div>
+        </div>
+        <div class="set-page hidden" data-page="aspetto" data-title="Aspetto">
+        <label class="field-label">Famiglia tema</label>
+        <div class="theme-grid" id="theme-fam">
+          <button class="theme-opt" data-fam="soft">Soft</button>
+          <button class="theme-opt" data-fam="aurora">Aurora</button>
+          <button class="theme-opt" data-fam="linen">Linen</button>
+          <button class="theme-opt" data-fam="cockpit">Cockpit</button>
+          <button class="theme-opt" data-fam="inchiostro">Inchiostro</button>
+          <button class="theme-opt" data-fam="bosco">Bosco</button>
+          <button class="theme-opt" data-fam="notte">Notte</button>
+          <button class="theme-opt" data-fam="ciliegia">Ciliegia</button>
+          <button class="theme-opt" data-fam="agrume">Agrume</button>
+          <button class="theme-opt" data-fam="sabbia">Sabbia</button>
+          <button class="theme-opt" data-fam="neve">Neve</button>
+          <button class="theme-opt" data-fam="porcellana">Porcellana</button>
+          <button class="theme-opt" data-fam="ios">iOS</button>
+        </div>
+        <label class="field-label">Luminosità</label>
+        <div class="theme-grid three" id="theme-lum">
+          <button class="theme-opt" data-lum="light">☀ Chiaro</button>
+          <button class="theme-opt" data-lum="dark">🌙 Scuro</button>
+          <button class="theme-opt" data-lum="system">⚙ Sistema</button>
+        </div>
+        <label class="field-label">Effetto vetro</label>
+        <div class="theme-grid" id="theme-glass">
+          <button class="theme-opt" data-glass="off">Senza vetro</button>
+          <button class="theme-opt" data-glass="on">✨ Vetro</button>
+        </div>
+        <div id="glass-level-wrap">
+          <label class="field-label">Trasparenza del vetro</label>
+          <div class="glass-slider"><span>Più pieno</span><input type="range" id="glass-level" min="0" max="100" step="5"><span>Più trasparente</span></div>
+          <button class="btn-ghost" id="glass-level-reset" style="margin-top:8px;">Ripristina</button>
+          <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Vale solo per questo telefono. Il testo resta sempre leggibile.</p>
+        </div>
+        <label class="field-label">Colore personale</label>
+        <div class="color-row" id="theme-colors"></div>
+        </div>
+        <div class="set-page hidden" data-page="calendario" data-title="Calendario">
+        <button class="btn-ghost" id="toggle-pattern" style="margin-top:4px;">Proiezione turni: —</button>
+        <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Beta · proietta il ciclo 5 early / 3 off / 5 late / 3 off oltre il roster caricato.</p>
+        <label class="field-label" style="margin-top:10px;">Il TUO primo giorno EARLY del ciclo</label>
+        <input class="field" id="pattern-anchor" type="date">
+        <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Vale solo per te. Indica una data in cui eri al 1° early di un blocco: da lì calcola il tuo ciclo, avanti e indietro. Giada imposterà il suo quando tornerà a volare.</p>
+        </div>
+        <div class="set-page hidden" data-page="notifiche" data-title="Notifiche">
+        <button class="btn-ghost" id="push-attiva" style="margin-top:4px;">🔔 Attiva notifiche su questo telefono</button>
+        <p class="placeholder-text" id="push-stato" style="font-size:11px;margin-top:6px;">Ogni mattina alle 8 ti avvisa delle scadenze di oggi, domani e tra 3 giorni.</p>
+        </div>
+        <div class="set-page hidden" data-page="backup" data-title="Backup">
+        <button class="btn-ghost" id="settings-export" style="margin-top:4px;">⬇︎ Esporta backup completo (JSON)</button>
+        <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Copia di sicurezza di tutta la famiglia: soldi, membri, calendario, liste e menù. Salvala su File o inviala a te stesso.</p>
+        </div>
+        <div class="set-page hidden" data-page="avanzate" data-title="Strumenti avanzati">
+        <p class="placeholder-text" style="font-size:11px;margin-top:2px;">Da usare solo se il saldo non torna. Prima esporta il backup.</p>
+        <button class="btn-ghost" id="sol-correggi-conto" style="margin-top:4px;">✎ Correggi saldo di un conto</button>
+        <button class="btn-ghost" id="sol-recalc" style="margin-top:8px;">↻ Ricalcola saldi dai movimenti</button>
+        <button class="btn-ghost" id="sol-allinea" style="margin-top:8px;">✓ Allinea saldi ai movimenti</button>
+        <button class="btn-ghost" id="sol-reset" style="margin-top:8px;color:#e23b5a;border-color:#e23b5a;">⚠︎ Azzera e riparti</button>
+        </div>
       </div>
-      <label class="field-label">Effetto vetro</label>
-      <div class="theme-grid" id="theme-glass">
-        <button class="theme-opt" data-glass="off">Senza vetro</button>
-        <button class="theme-opt" data-glass="on">✨ Vetro</button>
-      </div>
-      <label class="field-label">Colore personale</label>
-      <div class="color-row" id="theme-colors"></div>
-      <label class="field-label" style="margin-top:18px;">Calendario</label>
-      <button class="btn-ghost" id="toggle-pattern" style="margin-top:4px;">Proiezione turni: —</button>
-      <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Beta · proietta il ciclo 5 early / 3 off / 5 late / 3 off oltre il roster caricato.</p>
-      <label class="field-label" style="margin-top:10px;">Il TUO primo giorno EARLY del ciclo</label>
-      <input class="field" id="pattern-anchor" type="date">
-      <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Vale solo per te. Indica una data in cui eri al 1° early di un blocco: da lì calcola il tuo ciclo, avanti e indietro. Giada imposterà il suo quando tornerà a volare.</p>
-      <label class="field-label" style="margin-top:18px;">Notifiche</label>
-      <button class="btn-ghost" id="push-attiva" style="margin-top:4px;">🔔 Attiva notifiche su questo telefono</button>
-      <p class="placeholder-text" id="push-stato" style="font-size:11px;margin-top:6px;">Ogni mattina alle 8 ti avvisa delle scadenze di oggi, domani e tra 3 giorni.</p>
-      <label class="field-label" style="margin-top:18px;">Backup</label>
-      <button class="btn-ghost" id="settings-export" style="margin-top:4px;">⬇︎ Esporta backup completo (JSON)</button>
-      <p class="placeholder-text" style="font-size:11px;margin-top:6px;">Copia di sicurezza di tutta la famiglia: soldi, membri, calendario, liste e menù. Salvala su File o inviala a te stesso.</p>
-      <label class="field-label" style="margin-top:18px;">Soldi · strumenti avanzati</label>
-      <p class="placeholder-text" style="font-size:11px;margin-top:2px;">Da usare solo se il saldo non torna. Prima esporta il backup.</p>
-      <button class="btn-ghost" id="sol-correggi-conto" style="margin-top:4px;">✎ Correggi saldo di un conto</button>
-      <button class="btn-ghost" id="sol-recalc" style="margin-top:8px;">↻ Ricalcola saldi dai movimenti</button>
-      <button class="btn-ghost" id="sol-allinea" style="margin-top:8px;">✓ Allinea saldi ai movimenti</button>
-      <button class="btn-ghost" id="sol-reset" style="margin-top:8px;color:#e23b5a;border-color:#e23b5a;">⚠︎ Azzera e riparti</button>
-      <button class="btn-ghost" id="btn-logout" style="margin-top:22px;">Esci</button>
-      <button class="btn-ghost" id="settings-close" style="margin-top:8px;">Chiudi</button>
-      <div class="version-tag" id="version-tag">MAGS</div>
     </div>
   </div>
 
