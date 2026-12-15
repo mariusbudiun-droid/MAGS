@@ -41,7 +41,7 @@ async function mandaPush(codice, msg) {
     await Promise.all(dati.items.map(it =>
       webpush.sendNotification(
         { endpoint: it.endpoint, keys: { p256dh: it.p256dh, auth: it.auth } },
-        JSON.stringify({ title: it.title, body: it.body, url: './' }),
+        JSON.stringify({ title: it.title, body: it.body, url: './#spesa' }),
         { TTL: 60 * 60 * 12 }
       ).catch(() => {})
     ));

@@ -233,6 +233,8 @@ async function afterLogin(){
     await loadHousehold(hm.household_id, hm.member_id);
     renderHome();
     onlyShow('home');
+    // aperta toccando una notifica: vai subito alla pagina giusta
+    if(location.hash.length>1) apriDaNotifica(location.hash);
   } else {
     // Nessun aggancio per questo utente.
     // La famiglia esiste già (con membri validi)?
@@ -881,3 +883,42 @@ document.addEventListener('click', e=>{
   if(e.target.id==='push-attiva') attivaNotifiche();
   if(e.target.id==='home-open-settings') pushStato();
 });
+
+// ===== Tocco su una notifica: apre la pagina di cui parla =====
+// #ev=<id> evento · #scadenze · #spesa (Apple Pay) · #menu · #cal
+async function apriDaNotifica(url){
+  const h=decodeURIComponent(String(url||'').split('#')[1]||'');
+  if(!h) return;
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  if(!state.household) return;
+  const tab=v=>{ const t=document.querySelector(`#tabbar .tab[data-v="${v}"]`); if(t) t.click(); };
+  const sub=(nav,id)=>{ const el=document.querySelector(`#${nav} .s[data-s="${id}"]`); if(el) el.click(); };
+  // chiudi finestre rimaste aperte
+  document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden'));
+  try{
+    if(h.startsWith('ev=')){
+      const { data:ev } = await sb.from('events').select('*').eq('id', h.slice(3)).maybeSingle();
+      sub('cal-subnav','cal-agenda');
+      if(ev) calApriData=(ev.start_at||'').slice(0,10)||null;
+      tab('cal');
+      if(ev) openEventModal(ev);
+    } else if(h==='cal'){
+      sub('cal-subnav','cal-agenda'); tab('cal');
+    } else if(h==='scadenze'){
+      tab('soldi'); sub('soldi-subnav','sol-bol');
+    } else if(h==='spesa'){
+      tab('soldi'); sub('soldi-subnav','sol-mov');
+      // l'ultima spesa Apple Pay ancora da classificare: si apre per scegliere la busta
+      const { data } = await sb.from('transactions').select('*').eq('household_id', state.household.id)
+        .eq('da_classificare', true).order('created_at',{ascending:false}).limit(1);
+      if(data && data.length) openSpesa(data[0]);
+    } else if(h==='menu'){
+      tab('casa'); sub('casa-subnav','casa-menu');
+    }
+  }catch(err){ console.warn('apertura da notifica', err); }
+}
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message', e=>{
+    if(e.data && e.data.tipo==='mags-apri') apriDaNotifica(e.data.url);
+  });
+}

@@ -10,9 +10,10 @@ function pad(n){ return String(n).padStart(2,'0'); }
 function ymd(y,m,d){ return `${y}-${pad(m+1)}-${pad(d)}`; }
 function todayYmd(){ const n=new Date(); return ymd(n.getFullYear(), n.getMonth(), n.getDate()); }
 
+let calApriData = null; // giorno da mostrare quando si arriva da una notifica
 async function openCalendar(){
-  // torna sempre a oggi quando si apre il calendario
-  state.cal.selDate = todayYmd();
+  // torna sempre a oggi quando si apre il calendario (o al giorno della notifica)
+  state.cal.selDate = calApriData || todayYmd(); calApriData = null;
   state.cal.weekStart = mondayOf(state.cal.selDate);
   if(!state.cal.view) state.cal.view = 'settimana';
   renderCalFilter();

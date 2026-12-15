@@ -2,7 +2,7 @@
 // MAGS — Service Worker
 // Cache-bump: incrementa CACHE_VERSION a ogni release.
 // ============================================================
-const CACHE_VERSION = 'mags-v1.2.0-beta76';
+const CACHE_VERSION = 'mags-v1.2.0-beta77';
 const ASSETS = [
   './',
   './index.html',
@@ -67,9 +67,16 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || './';
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) { if ('focus' in c) return c.focus(); }
+  // indirizzo della notifica (es. ./#ev=…, ./#scadenze): MAGS apre direttamente quella pagina
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async list => {
+    for (const c of list) {
+      if ('focus' in c) {
+        await c.focus();
+        c.postMessage({ tipo: 'mags-apri', url });
+        return;
+      }
+    }
     return clients.openWindow(url);
   }));
 });
