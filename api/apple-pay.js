@@ -4,9 +4,49 @@
 // e salva la spesa in MAGS come "da classificare" dal conto comune.
 // Il codice segreto è controllato nel database (funzione mags_app.applepay_add):
 // qui non serve nessuna chiave privata, la anon key è pubblica per design.
+// Dopo il salvataggio manda anche la notifica push di MAGS ai telefoni iscritti
+// (funzione mags_app.push_applepay, stesso codice).
+import webpush from 'web-push';
 
 const SUPABASE_URL = 'https://ypssurssgkguswjfbgft.supabase.co';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlwc3N1cnNzZ2tndXN3amZiZ2Z0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1Nzg0MjEsImV4cCI6MjA5NTE1NDQyMX0.bJthzXfacMmEr6ekbWSUiWvy-XU2_5GPeV5-KqQdu9o' // pubblica, la stessa di config.js;
+
+const VAPID_PUBLIC_KEY = 'BBTjnRMmGdig-5cKJnOeDwxRoi6nGBf1oyA29dlTnEmdZMNlRz3hwXTWFiy41zMQ7TmXWJ8TWFBA8FwtfN0prK0'; // la stessa di config.js
+
+async function rpc(nome, args) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${nome}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Profile': 'mags_app',
+    },
+    body: JSON.stringify(args),
+  });
+  const txt = await r.text();
+  if (!r.ok) throw new Error(txt.slice(0, 200));
+  return txt ? JSON.parse(txt) : null;
+}
+
+// Notifica push di MAGS: un errore qui non blocca mai la risposta al Comando rapido
+async function mandaPush(codice, msg) {
+  try {
+    const daClassificare = /da classificare/i.test(msg);
+    const title = daClassificare ? 'MAGS · Spesa da classificare' : 'MAGS · Spesa registrata';
+    const body = msg.replace(/\s*—\s*da classificare in MAGS\s*$/i, '').trim();
+    const dati = await rpc('push_applepay', { p_secret: codice, p_title: title, p_body: body });
+    if (!dati || !dati.items || !dati.items.length || !dati.vapid_private) return;
+    webpush.setVapidDetails('https://mags-green.vercel.app', VAPID_PUBLIC_KEY, dati.vapid_private);
+    await Promise.all(dati.items.map(it =>
+      webpush.sendNotification(
+        { endpoint: it.endpoint, keys: { p256dh: it.p256dh, auth: it.auth } },
+        JSON.stringify({ title: it.title, body: it.body, url: './' }),
+        { TTL: 60 * 60 * 12 }
+      ).catch(() => {})
+    ));
+  } catch (e) { /* la spesa è già salvata: nessun problema */ }
+}
 
 // "€12,50" · "12,50 €" · "1.234,56" · "12.5" → 12.5
 function parseImporto(v) {
@@ -61,6 +101,7 @@ export default async function handler(req, res) {
     let msg = txt;
     try { msg = JSON.parse(txt); } catch (e) {}
     if (typeof msg !== 'string' || !msg) msg = `🧾 ${importo.toFixed(2).replace('.', ',')} € ${negozio} — salvata in MAGS`;
+    await mandaPush(codice, msg);
     return res.status(200).send(msg);
   } catch (err) {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
