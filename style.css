@@ -774,3 +774,15 @@ body[data-glass="on"] .set-list{background:var(--g-surface);border-color:var(--g
 body[data-glass="on"] .glass-slider{background:var(--g-surface);border-color:var(--glass-edge);}
 .glass-slider span{font-size:12px;color:var(--ink-soft);white-space:nowrap;}
 .glass-slider input[type=range]{flex:1;min-width:0;accent-color:var(--accent);height:28px;}
+
+/* Impostazioni › Notifiche: elenco con interruttori (stile iOS) */
+.np-group{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:16px 2px 4px;}
+.np-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink);}
+.np-row:last-child{border-bottom:0;}
+.np-row small{display:block;color:var(--ink-soft);font-size:11px;margin-top:2px;}
+.sw{position:relative;display:inline-block;width:51px;height:31px;flex:none;}
+.sw input{position:absolute;opacity:0;width:0;height:0;}
+.sw span{position:absolute;inset:0;background:var(--line);border-radius:31px;transition:background .2s;cursor:pointer;}
+.sw span::before{content:'';position:absolute;width:27px;height:27px;left:2px;top:2px;background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s;}
+.sw input:checked+span{background:#34c759;}
+.sw input:checked+span::before{transform:translateX(20px);}

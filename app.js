@@ -762,6 +762,7 @@ function settingsPage(name){
     if(on && p.dataset.title) title=p.dataset.title;
   });
   $('settings-title').textContent=title;
+  if(name==='notifiche') renderNotifPrefs();
   $('settings-back').style.visibility = name==='home' ? 'hidden' : 'visible';
   const body=$('settings-body'); if(body) body.scrollTop=0;
 }
@@ -853,7 +854,7 @@ async function pushStato(){
     const sub=await reg.pushManager.getSubscription();
     if(sub && Notification.permission==='granted'){
       btn.textContent='🔔 Notifiche attive ✓ (tocca per riprovare)';
-      el.textContent='Ogni mattina alle 8 arriva l\'avviso delle scadenze di oggi, domani e tra 3 giorni.';
+      el.textContent='Attive su questo telefono. Qui sotto scegli quali ricevere.';
     }
   }catch(e){}
 }
@@ -875,7 +876,7 @@ async function attivaNotifiche(){
     if(error) throw error;
     await reg.showNotification('MAGS', { body:'Notifiche attive ✓', icon:'icons/icon-192.png' });
     btn.textContent='🔔 Notifiche attive ✓ (tocca per riprovare)';
-    el.textContent='Fatto. Ogni mattina alle 8 arriva l\'avviso delle scadenze di oggi, domani e tra 3 giorni.';
+    el.textContent='Fatto. Qui sotto scegli quali notifiche ricevere.';
   }catch(err){ el.textContent='Errore: '+(err.message||err); btn.textContent='🔔 Attiva notifiche su questo telefono'; }
   btn.disabled=false;
 }
@@ -922,3 +923,43 @@ if('serviceWorker' in navigator){
     if(e.data && e.data.tipo==='mags-apri') apriDaNotifica(e.data.url);
   });
 }
+
+// ===== Impostazioni › Notifiche: quali ricevere (valgono per la persona, su tutti i suoi telefoni) =====
+const NOTIF_TIPI=[
+  { g:'Appuntamenti' },
+  { k:'mese',       t:'Un mese prima',          d:'alle 20' },
+  { k:'settimana',  t:'Una settimana prima',    d:'alle 20' },
+  { k:'tre_giorni', t:'Tre giorni prima',       d:'alle 20' },
+  { k:'sera_prima', t:'Il giorno prima',        d:'alle 20' },
+  { k:'due_ore',    t:'2 ore prima' },
+  { k:'ora_prima',  t:'1 ora prima' },
+  { g:'Altri avvisi' },
+  { k:'lavoro_90',  t:'Turni di lavoro',        d:'1h30 prima del check-in' },
+  { k:'sacco',      t:'Pranzo al sacco',        d:'la sera prima di un volo, alle 20' },
+  { k:'orari',      t:'Scuola e attività',      d:'30 minuti prima (scuola anche all\'uscita)' },
+  { k:'scadenze',   t:'Scadenze',               d:'ogni mattina alle 8: oggi, domani e tra 3 giorni' },
+  { k:'applepay',   t:'Spese Apple Pay',        d:'a ogni pagamento' },
+];
+let notifOff=[];
+async function renderNotifPrefs(){
+  const w=$('notif-prefs'); if(!w) return;
+  if(!state.me){ w.innerHTML='<p class="placeholder-text" style="font-size:11px;">Per scegliere le notifiche il tuo account deve essere collegato a un membro della famiglia.</p>'; return; }
+  const { data } = await sb.from('notify_prefs').select('off').eq('member_id', state.me.id).maybeSingle();
+  notifOff = (data && data.off) || [];
+  let html=`<p class="placeholder-text" style="font-size:11px;margin:0 2px;">Valgono per ${state.me.display_name||'te'} su tutti i tuoi telefoni.</p>`;
+  let open=false;
+  NOTIF_TIPI.forEach(x=>{
+    if(x.g){ if(open) html+='</div>'; html+=`<div class="np-group">${x.g}</div><div class="card" style="padding:2px 14px;">`; open=true; return; }
+    html+=`<label class="np-row"><span>${x.t}${x.d?`<small>${x.d}</small>`:''}</span>
+      <span class="sw"><input type="checkbox" data-np="${x.k}" ${notifOff.includes(x.k)?'':'checked'}><span></span></span></label>`;
+  });
+  if(open) html+='</div>';
+  w.innerHTML=html;
+}
+document.addEventListener('change', async e=>{
+  const k=e.target && e.target.dataset && e.target.dataset.np; if(!k || !state.me) return;
+  const on=e.target.checked;
+  notifOff = on ? notifOff.filter(x=>x!==k) : [...new Set([...notifOff, k])];
+  const { error } = await sb.from('notify_prefs').upsert({ member_id: state.me.id, off: notifOff, updated_at: new Date().toISOString() }, { onConflict:'member_id' });
+  if(error){ e.target.checked=!on; alert('Non salvato: '+error.message); }
+});
