@@ -585,7 +585,7 @@ input[type="date"], input[type="time"]{max-width:100%;width:100%;min-width:0;box
 /* ===== Calendario: bordi, iniziali, ricorrenze ===== */
 .mg-cell,.wday{position:relative;}
 .wday{overflow:hidden;}
-.sbar{position:absolute;pointer-events:none;display:block;}
+.sbar{position:absolute;pointer-events:none;display:block;opacity:.55;} /* bordi colorati dei giorni, più leggeri */
 .sbar.l{left:0;top:0;bottom:0;width:4px;}
 .sbar.r{right:0;top:0;bottom:0;width:4px;}
 .sbar.b{left:0;right:0;bottom:0;height:4px;}

@@ -227,7 +227,11 @@ function dutyEventOf(memberId, dateStr){
 }
 function adultBar(memberId, dateStr){
   const ev=dutyEventOf(memberId, dateStr);
-  if(ev && /standby casa/i.test(ev.note||'')) return { colors:[COL_VERDE], dashed:true };
+  // riserva a casa: tratteggio verde + blu (mattina) o verde + arancione (pomeriggio)
+  if(ev && /standby casa/i.test(ev.note||'')){
+    const tardi = ev.duty_type==='standby_late' || (!ev.all_day && (ev.start_at||'').slice(11,16) >= '10:00');
+    return { colors:[COL_VERDE, tardi ? COL_ARANCIO : COL_BLU], dashed:true };
+  }
   const dt=dutyOfMemberOn(memberId, dateStr);
   if(dt && DUTY_BAR[dt]) return { colors:[DUTY_BAR[dt]], dashed:false };
   return null;
@@ -267,7 +271,8 @@ function sideBarsHtml(dateStr){
     const vert = (pos==='l'||pos==='r');
     const dir = vert ? 'to bottom' : 'to right';
     let bg;
-    if(b.dashed) bg=`repeating-linear-gradient(${dir}, ${b.colors[0]} 0 4px, transparent 4px 7px)`;
+    if(b.dashed && b.colors.length>1) bg=`repeating-linear-gradient(${dir}, ${b.colors[0]} 0 5px, ${b.colors[1]} 5px 10px)`;
+    else if(b.dashed) bg=`repeating-linear-gradient(${dir}, ${b.colors[0]} 0 4px, transparent 4px 7px)`;
     else if(b.colors.length>1) bg=`linear-gradient(${dir}, ${b.colors[0]} 50%, ${b.colors[1]} 50%)`;
     else bg=b.colors[0];
     out.push(`<i class="sbar ${pos}" style="background:${bg}"></i>`);
