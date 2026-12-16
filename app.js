@@ -15,10 +15,11 @@ document.addEventListener('touchend', e=>{
 }, {passive:false});
 
 // Client Supabase puntato allo schema dedicato mags_app
-const sb = supabase.createClient(
+// (magsFetch in offline.js: copia i dati sul telefono e li usa senza rete)
+let sb = supabase.createClient(
   MAGS_CONFIG.SUPABASE_URL,
   MAGS_CONFIG.SUPABASE_ANON_KEY,
-  { db: { schema: MAGS_CONFIG.DB_SCHEMA } }
+  { db: { schema: MAGS_CONFIG.DB_SCHEMA }, global: { fetch: magsFetch } }
 );
 
 // Stato runtime
@@ -174,13 +175,28 @@ function applyMyTheme(){
 // AVVIO: controlla se c'è già una sessione
 // ============================================================
 async function boot(){
-  const { data:{ session } } = await sb.auth.getSession();
+  // senza rete: apro con l'ultima copia dei dati salvata sul telefono
+  const salvato = offSessioneSalvata();
+  if(salvato && !navigator.onLine){ return bootOffline(salvato); }
+  // con rete lenta o assente il login può bloccarsi: dopo 6 secondi uso la copia
+  const r = await Promise.race([
+    sb.auth.getSession().catch(err => ({ data:{ session:null }, error:err })),
+    new Promise(ok => setTimeout(() => ok(null), 6000)),
+  ]);
+  const session = r && r.data && r.data.session;
   if(session){
     state.user = session.user;
     await afterLogin();
+  } else if(salvato && (!r || r.error)){
+    await bootOffline(salvato);
   } else {
     onlyShow('login');
   }
+}
+async function bootOffline(user){
+  offPassaSoloCopia();
+  state.user = user;
+  await afterLogin();
 }
 
 // ============================================================
@@ -228,6 +244,13 @@ async function afterLogin(){
 
   if(error){ console.error(error); }
 
+  // offline e nessuna copia dei dati sul telefono: non mostrare la configurazione
+  if(!hm && offline.attivo){
+    onlyShow('login');
+    showError('login-error', 'Sei offline e sul telefono non c\'è ancora una copia dei dati. Riprova quando c\'è rete.');
+    return;
+  }
+
   if(hm){
     // Carico famiglia + membri
     await loadHousehold(hm.household_id, hm.member_id);
@@ -235,6 +258,8 @@ async function afterLogin(){
     onlyShow('home');
     // aperta toccando una notifica: vai subito alla pagina giusta
     if(location.hash.length>1) apriDaNotifica(location.hash);
+    // copia dei dati per quando non c'è rete
+    setTimeout(offPreparaCopia, 4000);
   } else {
     // Nessun aggancio per questo utente.
     // La famiglia esiste già (con membri validi)?
@@ -824,6 +849,7 @@ document.querySelectorAll('#casa-subnav .s').forEach(s=>{
 // LOGOUT
 // ============================================================
 $('btn-logout').addEventListener('click', async ()=>{
+  await offCancellaCopia();
   await sb.auth.signOut();
   location.reload();
 });

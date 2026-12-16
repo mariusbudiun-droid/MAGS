@@ -787,3 +787,10 @@ body[data-glass="on"] .glass-slider{background:var(--g-surface);border-color:var
 .sw span::before{content:'';position:absolute;width:27px;height:27px;left:2px;top:2px;background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s;}
 .sw input:checked+span{background:#34c759;}
 .sw input:checked+span::before{transform:translateX(20px);}
+
+/* ===== Barra "Offline" (dati in sola lettura) ===== */
+.offline-bar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 6px);z-index:9999;
+  background:rgba(30,34,48,.88);color:#fff;font-size:12.5px;font-weight:600;padding:6px 14px;border-radius:999px;
+  box-shadow:0 4px 14px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis;pointer-events:auto;}
+.offline-bar.warn{background:rgba(214,64,64,.95);}
