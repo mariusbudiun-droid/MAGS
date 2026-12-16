@@ -1,6 +1,12 @@
 # MAGS – versioni e punti di ritorno
 
-Per tornare a una versione: chiedere a Claude "torna alla betaNN".
+Per tornare a una versione: chiedere a Claude "torna alla v1.X.Y" (o "alla betaNN" per le versioni vecchie).
+
+## Numerazione (dal 16/12/2026)
+- Si usa **v1.X.Y** al posto di "betaNN". La beta80 è diventata **v1.3.0**.
+- Funzione nuova: sale il secondo numero e il terzo torna a 0 (v1.3.0 → v1.4.0).
+- Solo correzioni: sale il terzo numero (v1.3.0 → v1.3.1).
+- A ogni versione: `APP_VERSION` in config.js e `CACHE_VERSION` in sw.js (`mags-vX.Y.Z`).
 I branch `backup-…` su GitHub sono copie congelate del codice di quella versione.
 
 | Versione | Data | Commit | Backup | Cosa cambia |
@@ -42,4 +48,5 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta77 | 15/12/2026 | 43b3ea8 | branch `backup-beta77` | Notifiche: toccandole si apre la pagina giusta (evento, Scadenze, spesa Apple Pay da classificare, Menù); preavvisi eventi 1 mese, 1 settimana, 3 giorni, giorno prima (alle 20), 2 ore e 1 ora prima (sql/2026-12-15_preavvisi_eventi.sql, già eseguito) |
 | beta78 | 15/12/2026 | f747be1 | branch `backup-beta78` | Impostazioni › Notifiche: elenco di tutte le notifiche con interruttori, scelte per persona (sql/2026-12-15_notifiche_scelte.sql, già eseguito) |
 | beta79 | 15/12/2026 | a68f6a7 | branch `backup-beta79` | Calendario: riserva a casa tratteggiata verde+blu (mattina) o verde+arancione (pomeriggio); bordi colorati dei giorni più trasparenti; nessun SQL |
-| beta80 | 15/12/2026 | (questo) | – | Calendario: bordi colorati dei giorni più sottili (3px); sul tema scuro colori più chiari invece che trasparenti; nessun SQL |
+| beta80 | 15/12/2026 | 219c7c8 | – | Calendario: bordi colorati dei giorni più sottili (3px); sul tema scuro colori più chiari invece che trasparenti; nessun SQL |
+| v1.3.0 | 16/12/2026 | (questo) | – | Stesso codice della beta80, nuova numerazione v1.X.Y (versione in fondo alla Home e cache dell'app); nessun SQL |
