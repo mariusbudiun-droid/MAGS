@@ -525,6 +525,8 @@ function dutyShort(duty, title){
   if(/HSBY|HOME STANDBY|HSTBY/.test(t)) return 'HSBY';
   if(/\bAD\b|AIRPORT DUTY|ASBY|ASTBY/.test(t)) return 'AD';
   if(/SBY|STANDBY/.test(t)) return 'STANDBY';
+  if(duty==='ferie' && /CONGEDO/.test(t)) return 'CONGEDO';
+  if(duty==='ferie' && /FESTIVO/.test(t)) return 'FESTIVO';
   switch(duty){
     case 'standby': case 'standby_early': case 'standby_late': return 'STANDBY';
     case 'ferie': return 'FERIE';
@@ -539,7 +541,7 @@ function memberState(m){
   if(todayState.loaded){
     if(todayState.flightMembers.has(m.id)){
       const lbl = todayState.dutyLabels ? (todayState.dutyLabels.get(m.id)||'IN VOLO') : 'IN VOLO';
-      const col = lbl==='IN VOLO' ? '#5b6cff' : (lbl==='RIPOSO'?'#78d296':(lbl==='FERIE'?'#22b8a6':'#ffaa3c'));
+      const col = lbl==='IN VOLO' ? '#5b6cff' : (lbl==='RIPOSO'?'#78d296':(['FERIE','CONGEDO','FESTIVO'].includes(lbl)?'#22b8a6':'#ffaa3c'));
       return { t:lbl, c:col };
     }
     if(todayState.schoolMembers.has(m.id)) return { t:'SCUOLA', c:'#ffaa3c' };

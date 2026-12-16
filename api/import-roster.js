@@ -29,8 +29,8 @@ IMPORTANT: Times in Ryanair Connect are in UTC (Zulu time). Return them EXACTLY 
 
 For each day return:
 - date: "YYYY-MM-DD"
-- type: one of "flight", "hsby", "ad", "off", "al", "vto", "sick", "ul", "pl"
-- assignment: one of "A1E", "A1L", "A2E", "A2L", "HSBY", "AD", "OFF", "AL", "VTO", "SICK", "UL", "PL", "CUSTOM"
+- type: one of "flight", "hsby", "ad", "off", "al", "parental", "bhol", "vto", "sick", "ul", "pl"
+- assignment: one of "A1E", "A1L", "A2E", "A2L", "HSBY", "AD", "OFF", "AL", "PR/L", "B/HOL", "VTO", "SICK", "UL", "PL", "CUSTOM"
   (A1E = Aereo 1 Early, A1L = Aereo 1 Late, A2E = Aereo 2 Early, A2L = Aereo 2 Late)
   If you cannot determine A1/A2 or Early/Late, use "CUSTOM"
 - flights: array of flight objects (only if type is "flight"):
@@ -50,7 +50,9 @@ Rules:
 - If a day shows flight numbers and routes, it's a flight day
 - HSBY = Home Standby, AD = Airport Duty
 - OFF = day off (including rest days)
-- AL = Annual Leave / holidays / ferie. Recognise it also when shown as "ANNUAL LEAVE", "A/L", "AL", "HOL", "LEAVE", "FERIE". Mark these days as type "al" — INCLUDING days far in the future. Always capture every annual-leave day visible, even months ahead.
+- PR/L (e.g. "PR/L(IT)") = parental leave → type "parental", assignment "PR/L". It is NOT annual leave.
+- B/HOL = bank holiday → type "bhol", assignment "B/HOL". It is NOT annual leave.
+- AL = Annual Leave / ferie. Recognise it also when shown as "ANNUAL LEAVE", "A/L", "A/L(Z)", "AL", "LEAVE", "FERIE". Mark these days as type "al" — INCLUDING days far in the future. Always capture every annual-leave day visible, even months ahead.
 - Only include days clearly visible in the screenshot
 - STRICT ROW BOUNDARIES: every value of a date must come ONLY from the rows of that date's own block
   (from its date cell down to the next date cell). Never borrow flights, airports or times from the day before or after.

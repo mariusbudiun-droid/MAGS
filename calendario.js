@@ -834,7 +834,7 @@ function clearRosterStatus(){ $('roster-status').innerHTML=''; }
 // descrizione leggibile di un giorno di roster
 const DUTY_LABELS = {
   flight:'Volo', hsby:'Standby casa', ad:'Standby aeroporto', off:'Riposo',
-  al:'Ferie', vto:'VTO', sick:'Malattia', ul:'Permesso', pl:'Permesso'
+  al:'Ferie', parental:'Congedo parentale', bhol:'Festivo', vto:'VTO', sick:'Malattia', ul:'Permesso', pl:'Permesso'
 };
 function dutyDescription(d){
   if(d.type==='flight' && Array.isArray(d.flights) && d.flights.length){
@@ -943,7 +943,7 @@ async function saveRoster(){
       if(t.start){ const sm=parseInt(t.start.slice(0,2))*60+parseInt(t.start.slice(3,5)); duty_type = sm < 10*60 ? 'standby_early' : 'standby_late'; }
       else duty_type='standby';
     }
-    else if(d.type==='al'){ duty_type='ferie'; }
+    else if(['al','parental','bhol'].includes(d.type)){ duty_type='ferie'; } // a casa: colore verde, il titolo li distingue
     else if(d.type==='off'){ duty_type='off'; }
     else if(['pl','ul','vto'].includes(d.type)){ duty_type='off'; } // Permesso/VTO = giorno libero (verde come riposo)
     else { duty_type=d.type||'duty'; }

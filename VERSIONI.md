@@ -49,5 +49,6 @@ I branch `backup-…` su GitHub sono copie congelate del codice di quella versio
 | beta78 | 15/12/2026 | f747be1 | branch `backup-beta78` | Impostazioni › Notifiche: elenco di tutte le notifiche con interruttori, scelte per persona (sql/2026-12-15_notifiche_scelte.sql, già eseguito) |
 | beta79 | 15/12/2026 | a68f6a7 | branch `backup-beta79` | Calendario: riserva a casa tratteggiata verde+blu (mattina) o verde+arancione (pomeriggio); bordi colorati dei giorni più trasparenti; nessun SQL |
 | beta80 | 15/12/2026 | 219c7c8 | – | Calendario: bordi colorati dei giorni più sottili (3px); sul tema scuro colori più chiari invece che trasparenti; nessun SQL |
-| v1.3.0 | 16/12/2026 | (questo) | – | Stesso codice della beta80, nuova numerazione v1.X.Y (versione in fondo alla Home e cache dell'app); nessun SQL |
-| v1.3.1 | 16/12/2026 | (questo) | – | import roster: un CHECK-OUT dopo mezzanotte non confonde più il giorno dopo (HSBY letto come volo); usa CI/CO veri del roster; voli DH segnati |
+| v1.3.0 | 16/12/2026 | 1fc8909 | – | Stesso codice della beta80, nuova numerazione v1.X.Y (versione in fondo alla Home e cache dell'app); nessun SQL |
+| v1.3.1 | 16/12/2026 | 2fa1356 | – | import roster: un CHECK-OUT dopo mezzanotte non confonde più il giorno dopo (HSBY letto come volo); usa CI/CO veri del roster; voli DH segnati |
+| v1.3.2 | 16/12/2026 | (questo) | – | import roster: PR/L = Congedo parentale, B/HOL = Festivo, A/L = Ferie (prima tutti Ferie); nessun SQL |
