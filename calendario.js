@@ -838,7 +838,7 @@ const DUTY_LABELS = {
 };
 function dutyDescription(d){
   if(d.type==='flight' && Array.isArray(d.flights) && d.flights.length){
-    return flightRoute(d);
+    return flightRoute(d) + (d.deadhead ? ' (DH)' : '');
   }
   return DUTY_LABELS[d.type] || (d.assignment||'Duty');
 }
@@ -866,13 +866,16 @@ function shiftHHMM(hhmm, deltaMin){
   tot=((tot%1440)+1440)%1440;
   return `${String(Math.floor(tot/60)).padStart(2,'0')}:${String(tot%60).padStart(2,'0')}`;
 }
-// check-in (−45) e check-out (+30) dal primo decollo / ultimo atterraggio (in locale)
+// check-in e check-out (in locale): quelli scritti nel roster se ci sono,
+// altrimenti stimati (−45 dal primo decollo, +30 dall'ultimo atterraggio)
 function dutyCheckInOut(d){
   if(d.type!=='flight' || !d.flights?.length) return { ci:null, co:null };
   const primo=d.flights[0], ultimo=d.flights[d.flights.length-1];
   const dep = primo?.dep ? utcToLocalHHMM(primo.dep, d.date) : null;
   const arr = ultimo?.arr ? utcToLocalHHMM(ultimo.arr, d.date) : null;
-  return { ci: dep?shiftHHMM(dep,-45):null, co: arr?shiftHHMM(arr,30):null };
+  const ci = d.checkIn ? utcToLocalHHMM(d.checkIn, d.date) : (dep?shiftHHMM(dep,-45):null);
+  const co = d.checkOut ? utcToLocalHHMM(d.checkOut, d.date) : (arr?shiftHHMM(arr,30):null);
+  return { ci, co };
 }
 function dutyTimes(d){
   // ritorna {dep, arr} in locale per voli, o hsbyStart/End per standby
