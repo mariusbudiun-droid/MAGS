@@ -226,6 +226,7 @@ function dutyEventOf(memberId, dateStr){
   return state.cal.events.find(e=>e.category==='lavoro' && e.member_id===memberId && (e.start_at||'').slice(0,10)===dateStr);
 }
 function adultBar(memberId, dateStr){
+  if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
   const ev=dutyEventOf(memberId, dateStr);
   // riserva a casa: tratteggio verde + blu (mattina) o verde + arancione (pomeriggio)
   if(ev && /standby casa/i.test(ev.note||'')){
@@ -238,7 +239,17 @@ function adultBar(memberId, dateStr){
 }
 function isWeekend(dateStr){ const d=new Date(dateStr+'T12:00:00').getDay(); return d===0||d===6; }
 function isSchoolSched(s){ return /scuola|infanzia|nido|elem|medie/i.test((s.label||'')+' '+(s.kind||'')); }
-function isSpecialSched(s){ return s.kind==='speciale' || /nuoto|acquatic|piscina/i.test(s.label||''); }
+// fucsia solo per le attività segnate come "Speciale" (il nuoto segue l'orario come la ginnastica)
+function isSpecialSched(s){ return s.kind==='speciale'; }
+// viaggio / vacanza fuori casa di più giorni: bordo fucsia per chi parte
+function inViaggio(memberId, dateStr){
+  return state.cal.events.some(e=>{
+    if(e.category!=='viaggio') return false;
+    const d0=(e.start_at||'').slice(0,10), d1=(e.end_at||'').slice(0,10);
+    if(!(d1 && d1>d0 && dateStr>=d0 && dateStr<=d1)) return false;
+    return isWholeFamily(e) || eventMembers(e).includes(memberId);
+  });
+}
 // attività ricorrenti di un membro in un giorno (rispetta date di inizio/fine e vacanze)
 function schedulesOn(memberId, dateStr){
   const wd=(()=>{ let x=new Date(dateStr+'T12:00:00').getDay(); return x===0?7:x; })();
@@ -248,8 +259,9 @@ function schedulesOn(memberId, dateStr){
     && !(s.start_date && dateStr < s.start_date) && !(s.end_date && dateStr > s.end_date))
     .sort((a,b)=>(a.start_time||'').localeCompare(b.start_time||''));
 }
-// bambini: mattina (scuola/nido) blu, pomeriggio arancione, speciali fucsia; a casa (weekend, vacanze) verde
+// bambini: mattina (scuola/nido) blu, pomeriggio arancione (anche nuoto), viaggi e speciali fucsia; a casa (weekend, vacanze) verde
 function kidBar(memberId, dateStr){
+  if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
   const list=schedulesOn(memberId, dateStr);
   const cols=[];
   list.forEach(s=>{
