@@ -2,7 +2,7 @@
 -- Ordine delle idee: 1) il pasto del volo nel menù (meal 'volo_<id>' di quel giorno);
 -- 2) un piatto frequente della famiglia (almeno 2 volte nel menù), vegetariano e senza cibi che gonfiano.
 --    Eccezioni decise da Marius: la carne va bene solo nei sughi della pasta (ragù, amatriciana, speck e panna);
---    salumi sì solo mortadella, salame ungherese, prosciutto crudo e bresaola;
+--    salumi: nei giorni di volo solo bresaola e prosciutto crudo (più leggeri; mortadella e salame ungherese no);
 --    cotolette e hamburger restano, con "(vegana per te)" perché lui li prende vegani;
 -- 3) idee di riserva vegetariane.
 -- Già eseguito su Supabase il 17/12/2026. Copia completa della funzione com'è ora nel database (Kin compreso).
@@ -80,7 +80,7 @@ AS $function$
                          and (m.meal in ('pranzo', 'cena') or m.meal like 'volo\_%')
                        group by lower(trim(m.dish))
                       having count(*) >= 2
-                         and lower(trim(m.dish)) !~ 'pollo|tacchin|carne|manzo|maiale|vitello|polpett|prosciutt(?!o crudo)|salam(?!e ungherese)|affettat|wurstel|würstel|hot ?dog|nugget|nagged|salsicc|brodo|perisoare|ciorba|pesce|salmone|tonno|merluzz|bastoncin|gamber|lenticch|fagiol|ceci|piselli|legum|cavol|broccol|cipoll|peperon|zuppa|minestr|pizza|mare|lasagn'
+                         and lower(trim(m.dish)) !~ 'pollo|tacchin|carne|manzo|maiale|vitello|polpett|prosciutt(?!o crudo)|salam|mortadell|affettat|wurstel|würstel|hot ?dog|nugget|nagged|salsicc|brodo|perisoare|ciorba|pesce|salmone|tonno|merluzz|bastoncin|gamber|lenticch|fagiol|ceci|piselli|legum|cavol|broccol|cipoll|peperon|zuppa|minestr|pizza|mare|lasagn'
                          -- sughi con carne (ragù, amatriciana, speck…) solo nella pasta: lì Marius li mangia
                          and not (lower(trim(m.dish)) ~ 'ragù|ragu|amatrician|carbonara|speck|pancett|guancial'
                                   and lower(trim(m.dish)) !~ 'pasta|spaghett|penne|fusill|tagliatell|gnocch')) f
