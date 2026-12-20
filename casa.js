@@ -57,7 +57,7 @@ function renderItems(items){
     const row=document.createElement('div'); row.className='shop'+(it.checked?' done':'');
     row.innerHTML = `<span class="box ${it.checked?'ck':''}"></span>
       <span class="nm">${it.name}</span>
-      <span class="who">${who?who.display_name:''}</span>
+      <span class="who">${who?who.display_name:({alexa:'🎙 Alexa',siri:'🎙 Siri',voce:'🎙 Voce'}[it.source]||'')}</span>
       <button class="del" title="Elimina">×</button>`;
     row.querySelector('.box').onclick=async ()=>{
       it.checked = !it.checked;               // cambia subito a schermo
