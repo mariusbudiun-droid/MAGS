@@ -524,7 +524,9 @@
         <div style="flex:1"><label class="field-label">Ora (facoltativa)</label><input class="field" id="ev-start" type="time"></div>
         <div style="flex:1"><label class="field-label">Fine</label><input class="field" id="ev-end" type="time"></div>
       </div>
-      <button class="btn-ghost" id="ev-more-btn" type="button" style="margin-top:10px;">Altro ▾ (tipo, luogo, note, più giorni)</button>
+      <label class="field-label">Luogo (facoltativo)</label>
+      <input class="field" id="ev-location" placeholder="Es. Via Roma 10, Chieti">
+      <button class="btn-ghost" id="ev-more-btn" type="button" style="margin-top:10px;">Altro ▾ (tipo, note, più giorni)</button>
       <div id="ev-more" class="hidden">
         <label class="field-label">Tipo</label>
         <select class="field" id="ev-category">
@@ -540,8 +542,6 @@
           <label class="field-label">Fino al</label>
           <input class="field" id="ev-enddate" type="date">
         </div>
-        <label class="field-label">Luogo (facoltativo)</label>
-        <input class="field" id="ev-location" placeholder="Es. Studio Dr.ssa Conti">
         <label class="field-label">Note (facoltativo)</label>
         <input class="field" id="ev-note" placeholder="">
       </div>
@@ -549,6 +549,23 @@
       <button class="btn-ghost" id="ev-delete" style="margin-top:8px;display:none;color:#e23b5a;border-color:#e23b5a;">Elimina</button>
       <button class="btn-ghost" id="ev-cancel" style="margin-top:8px;">Annulla</button>
       <p class="auth-error hidden" id="ev-error"></p>
+    </div>
+  </div>
+
+  <!-- Scheda evento (sola lettura) -->
+  <div class="modal hidden" id="evview-modal">
+    <div class="modal-card evview">
+      <div class="evview-head">
+        <button class="evview-x" id="evv-close" type="button" aria-label="Chiudi">✕</button>
+        <button class="evview-edit" id="evv-edit" type="button">Modifica</button>
+      </div>
+      <h2 class="modal-title" id="evv-title"></h2>
+      <div class="evview-row"><span class="evview-ic">📅</span><div id="evv-date"></div></div>
+      <div class="evview-row" id="evv-time-row"><span class="evview-ic">🕒</span><div id="evv-time"></div></div>
+      <div class="evview-row" id="evv-loc-row"><span class="evview-ic">📍</span><div id="evv-loc"></div></div>
+      <div class="evview-row" id="evv-who-row"><span class="evview-ic">👥</span><div class="evview-who" id="evv-who"></div></div>
+      <div class="evview-row" id="evv-note-row"><span class="evview-ic">📝</span><div class="evview-note" id="evv-note"></div></div>
+      <a class="btn-primary evview-nav" id="evv-nav" href="#" target="_blank" rel="noopener">Naviga</a>
     </div>
   </div>
 

@@ -499,7 +499,7 @@ function renderDayAgenda(){
       <div><div class="ti">${e.title}</div>
       <div class="meta">${[memName, CAT_LABELS[e.category], e.location].filter(Boolean).join(' · ')}</div>
       ${cico?`<div class="meta meta-cico">${cico}</div>`:''}</div>`;
-    row.onclick=()=>openEventModal(e);
+    row.onclick=()=>openEventView(e);
     wrap.appendChild(row);
   });
 }
@@ -590,12 +590,71 @@ function openEventModal(ev){
   $('ev-times-wrap').style.display = isMulti ? 'none' : 'flex';
   $('ev-delete').style.display = ev ? 'block' : 'none';
   // "Altro" aperto solo se l'evento ha già dettagli
-  const hasMore = ev && (ev.location || ev.note || isMulti || (ev.category && !['appuntamento','famiglia'].includes(ev.category)));
+  const hasMore = ev && (ev.note || isMulti || (ev.category && !['appuntamento','famiglia'].includes(ev.category)));
   $('ev-more').classList.toggle('hidden', !hasMore);
   $('ev-more-btn').classList.toggle('hidden', !!hasMore);
   clearError('ev-error');
   $('event-modal').classList.remove('hidden');
 }
+
+// ---- scheda evento in sola lettura (dal calendario e dalle notifiche) ----
+let viewingEvent = null;
+// link Google Maps con le indicazioni dalla posizione attuale: su iPhone apre l'app se c'è, altrimenti il browser
+function navigaUrl(luogo){
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(String(luogo||'').trim());
+}
+function evDataLunga(d){
+  return new Date(d+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+function openEventView(ev){
+  if(!ev) return;
+  viewingEvent = ev;
+  $('evv-title').textContent = ev.title || '(senza titolo)';
+  const d1=(ev.start_at||'').slice(0,10), d2=(ev.end_at||'').slice(0,10);
+  const multi = d2 && d2!==d1;
+  // data
+  const dEl=$('evv-date'); dEl.textContent = multi ? `dal ${evDataLunga(d1)}` : evDataLunga(d1);
+  if(multi){ const s=document.createElement('span'); s.className='evview-sub'; s.textContent=`al ${evDataLunga(d2)}`; dEl.appendChild(s); }
+  // ora (per i voli la fine è il CO nella nota)
+  let ora='';
+  if(ev.all_day){ ora = multi ? '' : 'Tutto il giorno'; }
+  else {
+    const t1=(ev.start_at||'').slice(11,16);
+    let t2=(ev.end_at||'').slice(11,16);
+    const mm=(ev.note||'').match(/CO:\s*([0-9:]+)/); if(mm) t2=mm[1];
+    ora = t1 ? (t2 && t2!==t1 ? `${t1} – ${t2}` : t1) : '';
+  }
+  $('evv-time').textContent = ora;
+  $('evv-time-row').style.display = ora ? 'flex' : 'none';
+  // luogo + Naviga
+  const luogo=(ev.location||'').trim();
+  $('evv-loc').textContent = luogo;
+  $('evv-loc-row').style.display = luogo ? 'flex' : 'none';
+  const nav=$('evv-nav');
+  if(luogo){ nav.href = navigaUrl(luogo); nav.style.display='block'; }
+  else { nav.removeAttribute('href'); nav.style.display='none'; }
+  // persone
+  const who=$('evv-who'); who.innerHTML='';
+  const mids = isWholeFamily(ev) ? state.members.filter(m=>!m.is_expected).map(m=>m.id) : eventMembers(ev);
+  mids.forEach(id=>{
+    const m=state.members.find(x=>x.id===id); if(!m) return;
+    const chip=document.createElement('span'); chip.className='mp';
+    const av=document.createElement('span'); av.className='av'; av.style.background=m.color||'var(--ink-soft)';
+    av.textContent=(m.display_name||'?').charAt(0).toUpperCase();
+    chip.appendChild(av); chip.appendChild(document.createTextNode(m.display_name||''));
+    who.appendChild(chip);
+  });
+  $('evv-who-row').style.display = who.children.length ? 'flex' : 'none';
+  // note
+  const note=(ev.note||'').trim();
+  $('evv-note').textContent = note;
+  $('evv-note-row').style.display = note ? 'flex' : 'none';
+  $('evview-modal').classList.remove('hidden');
+}
+function closeEventView(){ $('evview-modal').classList.add('hidden'); }
+$('evv-close').addEventListener('click', closeEventView);
+$('evview-modal').addEventListener('click', e=>{ if(e.target.id==='evview-modal') closeEventView(); });
+$('evv-edit').addEventListener('click', ()=>{ const ev=viewingEvent; closeEventView(); if(ev) openEventModal(ev); });
 
 // toggle multi-giorno
 $('ev-multi').addEventListener('change', ()=>{

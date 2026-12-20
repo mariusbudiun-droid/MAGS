@@ -690,6 +690,7 @@ async function loadHomeExtras(){
       const row=document.createElement('div'); row.className='ev';
       row.innerHTML=`<span class="time time-range">${timeHtml}</span><span class="dot" style="background:${col}"></span>
         <div><div class="ti">${e.title}</div><div class="meta">${[memName,e.location].filter(Boolean).join(' · ')}</div></div>`;
+      row.onclick=()=>openEventView(e);
       aw.appendChild(row);
     });
   }
@@ -930,7 +931,7 @@ async function apriDaNotifica(url){
       sub('cal-subnav','cal-agenda');
       if(ev) calApriData=(ev.start_at||'').slice(0,10)||null;
       tab('cal');
-      if(ev) openEventModal(ev);
+      if(ev) openEventView(ev);
     } else if(h==='cal'){
       sub('cal-subnav','cal-agenda'); tab('cal');
     } else if(h==='scadenze'){
