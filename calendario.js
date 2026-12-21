@@ -138,10 +138,12 @@ function isWholeFamily(e){
   const all=state.members.filter(m=>!m.is_expected).map(m=>m.id);
   return all.length>1 && all.every(id=>mids.includes(id));
 }
+// posizione di una persona nell'ordine M A G S (chi non c'è va dopo)
+function ordineMags(id){ const i='MAGS'.indexOf(memberInitial(id)); return i<0 ? 4 : i; }
 // gettone di un evento: icona famiglia, oppure le iniziali affiancate con il colore di ognuno
 function eventChip(e){
   if(isWholeFamily(e)) return `<span class="daychip fam">${FAMILY_ICON}</span>`;
-  const mids=eventMembers(e);
+  const mids=[...eventMembers(e)].sort((a,b)=>ordineMags(a)-ordineMags(b));
   if(!mids.length) return `<span class="daychip" style="background:var(--ink-soft)">·</span>`;
   const ini=mids.map(id=>`<b style="background:${memberColor(id)}">${memberInitial(id)}</b>`).join('');
   return `<span class="daychip grp">${ini}</span>`;
@@ -434,7 +436,7 @@ function vociDelGiorno(sel, evs, fm){
     if(fm!=='all' && fm!==m.id) return;
     const chip=`<span class="daychip grp"><b style="background:${memberColor(m.id)}">${memberInitial(m.id)}</b></span>`;
     // toccando la riga si segna malattia, assenza, entrata o uscita diversa
-    const tap=(x,t,ora)=>voci.push({ ora:ora||'', html:`${chip}<span class="gi-t">${escapeHtml(t)}</span>`, apri:()=>{
+    const tap=(x,t,ora)=>voci.push({ chi:ordineMags(m.id), ora:ora||'', html:`${chip}<span class="gi-t">${escapeHtml(t)}</span>`, apri:()=>{
       // nata da un appuntamento: si cambia dalla sua scheda
       const ev=x&&x.event_id && (evs||state.cal.events).find(e=>e.id===x.event_id);
       if(ev) openEventView(ev); else openAssenza(m.id, sel);
@@ -443,7 +445,7 @@ function vociDelGiorno(sel, evs, fm){
     const tutto=xs.find(x=>x.motivo==='malattia') || xs.find(x=>!excParziale(x) && !x.attivita);
     if(tutto){
       if(tutto.kind==='assenza') tap(tutto, excTesto(tutto));
-      else voci.push({ ora:'', html:`${chip}<span class="gi-t">${escapeHtml(excTesto(tutto))}</span>` });
+      else voci.push({ chi:ordineMags(m.id), ora:'', html:`${chip}<span class="gi-t">${escapeHtml(excTesto(tutto))}</span>` });
       return;
     }
     xs.filter(x=>!excParziale(x)).forEach(x=>tap(x, excTesto(x)));
@@ -461,12 +463,14 @@ function vociDelGiorno(sel, evs, fm){
     const ini=(e.start_at||'').slice(11,16), fine=(e.end_at||'').slice(11,16);
     const t = cc ? `CI ${cc[1]} · CO ${cc[2]}` : e.all_day ? '' : ini+(fine&&fine!==ini?'–'+fine:'');
     const iniziaPrima=(e.start_at||'').slice(0,10)<sel;
-    voci.push({ ora: e.all_day||iniziaPrima ? '' : ini,
+    // più persone: conta la prima nell'ordine; tutta la famiglia in fondo
+    const chi = isWholeFamily(e) ? 9 : Math.min(8, ...eventMembers(e).map(ordineMags));
+    voci.push({ chi, ora: e.all_day||iniziaPrima ? '' : ini,
       html:`${eventChip(e)}<span class="gi-t"><span class="${e.sick?'ti-sick':''}">${escapeHtml(e.title)}</span>${t?` <span class="gi-o">${escapeHtml(t)}</span>`:''}${e.sick?' <span class="sick-tag">🤒 Sick</span>':''}</span>${e.location?`<span class="gi-l">${escapeHtml(e.location)}</span>`:''}`,
       apri:()=>openEventView(e) });
   });
-  // prima le cose di tutto il giorno, poi in ordine di orario
-  return voci.sort((a,b)=>a.ora.localeCompare(b.ora));
+  // per persona (M A G S); per ognuno prima le cose di tutto il giorno, poi in ordine di orario
+  return voci.sort((a,b)=>a.chi-b.chi || a.ora.localeCompare(b.ora));
 }
 // prefisso: testo davanti all'iniziale (es. "Domani")
 function listaImpegni(voci){
