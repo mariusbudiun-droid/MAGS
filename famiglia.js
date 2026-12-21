@@ -37,6 +37,9 @@ function renderFamUnified(){
   state.members.forEach(m=>{
     const row=wrap.querySelector(`[data-row="${m.id}"]`);
     if(row) row.onclick=()=>toggleMemberDetail(m);
+    // bambini: toccando lo stato si segna malattia o assenza di oggi
+    const pill=row && row.querySelector('.statepill');
+    if(pill && isChild(m) && !m.is_expected) pill.onclick=e=>{ e.stopPropagation(); openAssenza(m.id, todayYmd()); };
   });
 }
 

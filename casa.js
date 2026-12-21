@@ -476,7 +476,7 @@ async function loadMenu(){
   const [{ data }, { data: storico }, { data: lav }] = await Promise.all([
     sb.from('menu_entries').select('*').eq('household_id', hid).gte('entry_date', da).lt('entry_date', a).order('entry_date'),
     sb.from('menu_entries').select('dish').eq('household_id', hid).in('meal', ['pranzo','cena']).order('entry_date', { ascending:false }).limit(1500),
-    sb.from('events').select('member_id,start_at,duty_type,note').eq('household_id', hid).eq('category','lavoro')
+    sb.from('events').select('member_id,start_at,duty_type,note,sick').eq('household_id', hid).eq('category','lavoro')
       .gte('start_at', menuAddDays(oggi,-8)+'T00:00:00').lt('start_at', a+'T00:00:00'),
   ]);
   casaState.menu = data||[];
@@ -489,7 +489,7 @@ async function loadMenu(){
   // giorni di volo (voli early/late, non le riserve)
   menuVoli = {};
   (lav||[]).forEach(e=>{
-    if(!['early','late'].includes(e.duty_type)) return;
+    if(!['early','late'].includes(e.duty_type) || e.sick) return;
     const d=(e.start_at||'').slice(0,10);
     const m=state.members.find(x=>x.id===e.member_id); if(!m) return;
     (menuVoli[d]=menuVoli[d]||[]); if(!menuVoli[d].includes(m)) menuVoli[d].push(m);

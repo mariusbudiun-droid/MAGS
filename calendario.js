@@ -102,6 +102,7 @@ const DUTY_BG = {
   standby:      'rgba(255,170,60,.22)',
   ferie:        'rgba(34,184,166,.24)',
   off:          'rgba(120,210,150,.13)',
+  sick:         'rgba(120,210,150,.13)',
 };
 // colori pieni per la barra superiore del giorno
 const COL_BLU='#3882f6', COL_ARANCIO='#ff8c1a', COL_FUCSIA='#dc3ca0', COL_VERDE='#3cbf6a';
@@ -113,6 +114,7 @@ const DUTY_BAR = {
   standby:      COL_ARANCIO,
   ferie:        COL_VERDE,
   off:          COL_VERDE,
+  sick:         COL_VERDE, // a casa in malattia
 };
 // pallini SOLO per eventi non-lavoro (appuntamenti, visite, famiglia)
 // lista dei membri di un evento (member_ids se c'è, altrimenti member_id singolo)
@@ -153,6 +155,7 @@ function dayChips(evs, max){
 // il turno di lavoro di un membro in un dato giorno (duty_type)
 function dutyOfMemberOn(memberId, dateStr){
   const ev = state.cal.events.find(e=>e.category==='lavoro' && e.member_id===memberId && (e.start_at||'').slice(0,10)===dateStr);
+  if(ev && ev.sick) return 'sick';
   if(ev) return ev.duty_type||'duty';
   // se non c'è un evento reale, prova la proiezione del pattern (se attiva)
   if(patternEnabled()) return projectedDuty(memberId, dateStr);
@@ -229,7 +232,7 @@ function adultBar(memberId, dateStr){
   if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
   const ev=dutyEventOf(memberId, dateStr);
   // riserva a casa: tratteggio verde + blu (mattina) o verde + arancione (pomeriggio)
-  if(ev && /standby casa/i.test(ev.note||'')){
+  if(ev && !ev.sick && /standby casa/i.test(ev.note||'')){
     const tardi = ev.duty_type==='standby_late' || (!ev.all_day && (ev.start_at||'').slice(11,16) >= '10:00');
     return { colors:[COL_VERDE, tardi ? COL_ARANCIO : COL_BLU], dashed:true };
   }
@@ -251,12 +254,12 @@ function inViaggio(memberId, dateStr){
   });
 }
 // attività ricorrenti di un membro in un giorno (rispetta date di inizio/fine e vacanze)
-function schedulesOn(memberId, dateStr){
+function schedulesOn(memberId, dateStr, excs){
   const wd=(()=>{ let x=new Date(dateStr+'T12:00:00').getDay(); return x===0?7:x; })();
-  const inVacanza=(calExceptions||[]).some(x=> x.member_id===memberId && dateStr>=x.start_date && dateStr<=x.end_date);
-  if(inVacanza) return [];
-  return (calSchedules||[]).filter(s=> s.member_id===memberId && s.weekday===wd
-    && !(s.start_date && dateStr < s.start_date) && !(s.end_date && dateStr > s.end_date))
+  const list=(calSchedules||[]).filter(s=> s.member_id===memberId && s.weekday===wd
+    && !(s.start_date && dateStr < s.start_date) && !(s.end_date && dateStr > s.end_date));
+  // vacanze, malattia, entrate e uscite diverse (impegni.js)
+  return applicaEccezioni(list, excs||calExceptions, memberId, dateStr)
     .sort((a,b)=>(a.start_time||'').localeCompare(b.start_time||''));
 }
 // bambini: mattina (scuola/nido) blu, pomeriggio arancione (anche nuoto), viaggi e speciali fucsia; a casa (weekend, vacanze) verde
@@ -294,22 +297,6 @@ function sideBarsHtml(dateStr){
   if(sides.bottom) bar('b', kidBar(sides.bottom.id, dateStr));
   if(sides.top) bar('t', kidBar(sides.top.id, dateStr));
   return out.join('');
-}
-
-// chi ha scuola in questo giorno (lista member_id) - rispetta date e vacanze
-function schoolMembersOn(dateStr){
-  const wd=(()=>{ let x=new Date(dateStr+'T12:00:00').getDay(); return x===0?7:x; })();
-  const ids=new Set();
-  (calSchedules||[]).forEach(s=>{
-    if(s.weekday!==wd) return;
-    if(!/scuola|infanzia|nido|elem|medie/i.test((s.label||'')+(s.kind||''))) return;
-    if(s.start_date && dateStr < s.start_date) return;
-    if(s.end_date && dateStr > s.end_date) return;
-    const inVacanza = (calExceptions||[]).some(x=> x.member_id===s.member_id && x.kind!=='festa' && dateStr>=x.start_date && dateStr<=x.end_date);
-    if(inVacanza) return;
-    ids.add(s.member_id);
-  });
-  return [...ids];
 }
 
 function renderMonth(){
@@ -452,15 +439,26 @@ function renderDayAgenda(){
   state.members.forEach(m=>{
     if(fm!=='all' && fm!==m.id) return;
     const ini=`<b class="ric-ini" style="background:${m.color||'var(--ink-soft)'}">${(m.display_name||'?').charAt(0).toUpperCase()}</b>`;
-    const vac=(calExceptions||[]).find(x=> x.member_id===m.id && sel>=x.start_date && sel<=x.end_date);
-    if(vac){ ric.push(`<span>${ini}${vac.note || (vac.kind==='festa'?'Festa':vac.kind==='assenza'?'Assenza':'Vacanza')}</span>`); return; }
+    // toccando la riga si segna malattia, assenza, entrata o uscita diversa
+    const tap=(x,t)=>ric.push(`<span class="ric-tap" data-ass="${m.id}"${x&&x.event_id?` data-ev="${x.event_id}"`:''}>${ini}${t} ›</span>`);
+    const xs=eccezioniDi(m.id, sel);
+    const tutto=xs.find(x=>x.motivo==='malattia') || xs.find(x=>!excParziale(x) && !x.attivita);
+    if(tutto){ if(tutto.kind==='assenza') tap(tutto, excTesto(tutto)); else ric.push(`<span>${ini}${excTesto(tutto)}</span>`); return; }
+    xs.filter(x=>!excParziale(x)).forEach(x=>tap(x, excTesto(x)));
     schedulesOn(m.id, sel).forEach(s=>{
       const t=(s.start_time||'').slice(0,5)+(s.end_time?'–'+s.end_time.slice(0,5):'');
-      ric.push(`<span>${ini}${s.label||'Attività'}${t?' '+t:''}</span>`);
+      const x=xs.find(y=>excParziale(y) && excVale(y,s));
+      const nota=[s.tardi?'entra tardi':'', s.prima?'esce prima':''].filter(Boolean).join(', ');
+      tap(x, `${s.label||'Attività'}${t?' '+t:''}${nota?' · '+nota:''}`);
     });
   });
   if(ric.length){
     const r=document.createElement('div'); r.className='ric-row'; r.innerHTML=ric.join('');
+    r.querySelectorAll('.ric-tap').forEach(el=>el.onclick=()=>{
+      // nata da un appuntamento: si cambia dalla sua scheda
+      const ev=el.dataset.ev && state.cal.events.find(e=>e.id===el.dataset.ev);
+      if(ev) openEventView(ev); else openAssenza(el.dataset.ass, sel);
+    });
     wrap.appendChild(r);
   }
   if(evs.length===0){ wrap.insertAdjacentHTML('beforeend','<div class="ev-empty">Nessun appuntamento. Tocca + per aggiungerne uno.</div>'); return; }
@@ -496,7 +494,7 @@ function renderDayAgenda(){
     const row=document.createElement('div'); row.className='ev';
     row.innerHTML = `<span class="time time-range">${timeHtml}</span>
       <span class="dot-chip">${e.category==='lavoro' ? `<span class="dot" style="background:${CAT_COLORS.lavoro}"></span>` : eventChip(e)}</span>
-      <div><div class="ti">${e.title}</div>
+      <div><div class="ti${e.sick?' ti-sick':''}">${e.title}</div>${e.sick?'<span class="sick-tag">🤒 Sick</span>':''}
       <div class="meta">${[memName, CAT_LABELS[e.category], e.location].filter(Boolean).join(' · ')}</div>
       ${cico?`<div class="meta meta-cico">${cico}</div>`:''}</div>`;
     row.onclick=()=>openEventView(e);
@@ -554,11 +552,13 @@ document.querySelectorAll('#cal-viewseg .vseg-opt').forEach(b=>{
 
 // ---- modal evento ----
 let editingEventId = null;
+let editingEvent = null;
 
 $('fab-event').addEventListener('click', ()=> openEventModal(null));
 
 function openEventModal(ev){
   editingEventId = ev ? ev.id : null;
+  editingEvent = ev || null;
   $('event-modal-title').textContent = ev ? 'Modifica evento' : 'Nuovo evento';
   // chip membri (selezione multipla)
   const mp=$('ev-members'); mp.innerHTML='';
@@ -578,6 +578,9 @@ function openEventModal(ev){
   $('ev-date').value = ev ? (ev.start_at||'').slice(0,10) : state.cal.selDate;
   $('ev-start').value = ev && !ev.all_day ? (ev.start_at||'').slice(11,16) : '';
   $('ev-end').value = ev && ev.end_at ? (ev.end_at||'').slice(11,16) : '';
+  // turni: la fine vera è il CO scritto nella nota
+  const coNota = ev && ev.category==='lavoro' && (ev.note||'').match(/CO:\s*(\d{2}:\d{2})/);
+  if(coNota) $('ev-end').value = coNota[1];
   $('ev-location').value = ev?.location || '';
   $('ev-note').value = ev?.note || '';
   // multi-giorno: se l'evento finisce un giorno diverso da quello d'inizio
@@ -606,7 +609,7 @@ function navigaUrl(luogo){
 function evDataLunga(d){
   return new Date(d+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 }
-function openEventView(ev){
+function openEventView(ev, avvisi){
   if(!ev) return;
   viewingEvent = ev;
   $('evv-title').textContent = ev.title || '(senza titolo)';
@@ -649,7 +652,13 @@ function openEventView(ev){
   const note=(ev.note||'').trim();
   $('evv-note').textContent = note;
   $('evv-note-row').style.display = note ? 'flex' : 'none';
+  // turno: pulsante Sick
+  const turno = isTurno(ev);
+  $('evv-sick').style.display = turno ? 'block' : 'none';
+  $('evv-sick').textContent = ev.sick ? 'Annulla Sick' : '🤒 Segna Sick';
+  $('evv-sick-row').style.display = turno && ev.sick ? 'flex' : 'none';
   $('evview-modal').classList.remove('hidden');
+  mostraAvvisi(ev, avvisi); // sovrapposizioni e soluzioni (impegni.js)
 }
 function closeEventView(){ $('evview-modal').classList.add('hidden'); }
 $('evv-close').addEventListener('click', closeEventView);
@@ -715,12 +724,28 @@ $('ev-save').addEventListener('click', async ()=>{
     member_ids: memberIds.length ? memberIds : null,
   };
 
+  // turno modificato a mano: check-in/check-out, colore e avvisi seguono il nuovo orario
+  const turno = category==='lavoro' && editingEvent && editingEvent.duty_type;
+  if(turno && !multi && startT){
+    const mattina = startT < '10:00';
+    base.duty_type = /^standby/.test(turno) ? (mattina?'standby_early':'standby_late') : (mattina?'early':'late');
+    if(endT && endT<=startT) base.end_at = null; // finisce dopo mezzanotte: resta scritto nel CO
+    if(/CI:/.test(base.note||'') || (endT && endT<=startT)){
+      const senza=(base.note||'').replace(/\s*CI:\s*\S+\s+CO:\s*\S+/,'').trim();
+      base.note = `${senza}\nCI: ${startT}  CO: ${endT||'—'}`.trim();
+    }
+  } else if(turno && allDay && !multi){
+    if(/riposo|\boff\b/i.test(title)) base.duty_type='off';
+    else if(/ferie|congedo|festivo/i.test(title)) base.duty_type='ferie';
+    if(['off','ferie'].includes(base.duty_type)) base.note=(base.note||'').replace(/\s*CI:\s*\S+\s+CO:\s*\S+/,'').trim()||null;
+  }
+
   const btn=$('ev-save'); btn.disabled=true; btn.textContent='Salvataggio…';
-  let error;
+  let error, salvato;
   if(editingEventId){
-    ({ error } = await sbRetry(()=>sb.from('events').update(base).eq('id', editingEventId)));
+    ({ error, data:salvato } = await sbRetry(()=>sb.from('events').update(base).eq('id', editingEventId).select().single()));
   } else {
-    ({ error } = await sbRetry(()=>sb.from('events').insert(base)));
+    ({ error, data:salvato } = await sbRetry(()=>sb.from('events').insert(base).select().single()));
   }
   btn.disabled=false; btn.textContent='Salva evento';
   if(error){ showError('ev-error','Errore: '+error.message); return; }
@@ -730,6 +755,8 @@ $('ev-save').addEventListener('click', async ()=>{
   state.cal.selDate = date;
   state.cal.weekStart = mondayOf(date);
   await applyCalView();
+  await controllaDopoSalva(salvato);
+  loadTodayStates();
 });
 
 $('ev-delete').addEventListener('click', async ()=>{
@@ -1066,6 +1093,11 @@ async function saveRoster(){
 
   // evita doppioni: cancella eventi roster già presenti nelle stesse date
   const dates = rosterDays.map(d=>d.date);
+  // i turni già segnati Sick restano Sick anche se il roster viene reimportato
+  const { data: sickPrima } = await sb.from('events').select('start_at').eq('household_id', state.household.id)
+    .eq('member_id', state.me?state.me.id:null).eq('source','roster').eq('sick', true);
+  const sickDate = new Set((sickPrima||[]).map(e=>(e.start_at||'').slice(0,10)));
+  rows.forEach(r=>{ r.sick = isTurno(r) && sickDate.has(r.start_at.slice(0,10)); });
   for(const dt of dates){
     await sb.from('events').delete()
       .eq('household_id', state.household.id)
@@ -1081,6 +1113,9 @@ async function saveRoster(){
   rosterDays=null;
   $('roster-preview').innerHTML='';
   setRosterStatus('ok', rows.length===1 ? '1 giorno aggiunto al calendario.' : `${rows.length} giorni aggiunti al calendario.`);
+  const urti = await conflittiRoster(dates);
+  if(urti.length) setRosterStatus('err', `${rows.length} giorni aggiunti. ⚠️ Cadono durante un turno: `
+    + urti.map(e=>`${e.title} (${giornoCorto(e.start_at.slice(0,10))}, ${e.start_at.slice(11,16)})`).join(', ') + '. Toccali nel calendario per le soluzioni.');
   // ricarica la settimana corrente
   await applyCalView();
 }
@@ -1155,14 +1190,20 @@ function renderSchList(list){
 function renderExcList(list){
   const wrap=$('sch-exc-list'); wrap.innerHTML='';
   if(list.length===0){ wrap.innerHTML='<div class="sol-empty">Nessuna vacanza o festa.</div>'; return; }
-  const kindLabel={vacanza:'Vacanza',festa:'Festa',assenza:'Assenza'};
-  list.forEach(x=>{
+  // le passate stanno in fondo, chiuse
+  const passate=list.filter(x=>x.end_date<todayYmd());
+  let dest=wrap;
+  [...list.filter(x=>x.end_date>=todayYmd()), ...passate].forEach(x=>{
+    if(dest===wrap && x===passate[0]){
+      dest=document.createElement('details'); dest.className='exc-passate';
+      dest.innerHTML=`<summary>Passate (${passate.length})</summary>`; wrap.appendChild(dest);
+    }
     const d1=new Date(x.start_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
     const d2=new Date(x.end_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'});
     const range = x.start_date===x.end_date ? d1 : `${d1} → ${d2}`;
     const row=document.createElement('div'); row.className='schrow';
-    row.innerHTML=`<div class="si" style="background:color-mix(in srgb,var(--accent) 16%,transparent)">${x.kind==='festa'?'🎉':x.kind==='assenza'?'🚫':'🏖'}</div>
-      <div class="grow"><div class="sn">${x.note||kindLabel[x.kind]}</div><div class="sm">${range}</div></div>
+    row.innerHTML=`<div class="si" style="background:color-mix(in srgb,var(--accent) 16%,transparent)">${x.kind==='festa'?'🎉':x.motivo==='malattia'?'🤒':excParziale(x)?'🕙':x.kind==='assenza'?'🚫':'🏖'}</div>
+      <div class="grow"><div class="sn">${excTesto(x).replace(/^🤒 /,'')}</div><div class="sm">${range}</div></div>
       <button class="del">×</button>`;
     row.querySelector('.del').onclick=async (e)=>{
       e.stopPropagation();
@@ -1170,7 +1211,7 @@ function renderExcList(list){
       loadScuola();
     };
     row.onclick=()=>openExcModal(x);
-    wrap.appendChild(row);
+    dest.appendChild(row);
   });
 }
 
@@ -1234,7 +1275,7 @@ $('act-delete').addEventListener('click', async ()=>{
 let editingExc=null;
 function openExcModal(x){
   editingExc = x ? x.id : null;
-  $('exc-kind').value = x?.kind || 'vacanza';
+  $('exc-kind').value = x?.motivo==='malattia' ? 'malattia' : (x?.kind || 'vacanza');
   $('exc-note').value = x?.note || '';
   $('exc-start').value = x?.start_date || '';
   $('exc-end').value = x?.end_date || '';
@@ -1250,7 +1291,8 @@ $('exc-save').addEventListener('click', async ()=>{
   clearError('exc-error');
   const start=$('exc-start').value, end=$('exc-end').value||$('exc-start').value;
   if(!start){ showError('exc-error','Scegli almeno la data di inizio.'); return; }
-  const payload={ member_id:schMemberId, kind:$('exc-kind').value, start_date:start, end_date:end, note:$('exc-note').value.trim()||null };
+  const payload={ member_id:schMemberId, kind:$('exc-kind').value, start_date:start, end_date:end, note:$('exc-note').value.trim()||null, motivo:null };
+  if(payload.kind==='malattia'){ payload.kind='assenza'; payload.motivo='malattia'; payload.attivita=null; payload.entra_time=null; payload.esce_time=null; }
   let error;
   if(editingExc){ ({error}=await sb.from('schedule_exceptions').update(payload).eq('id',editingExc)); }
   else { ({error}=await sb.from('schedule_exceptions').insert(payload)); }

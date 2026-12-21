@@ -497,13 +497,14 @@ async function loadTodayStates(){
   const weekday = (()=>{ let d=new Date(today+'T12:00:00').getDay(); return d===0?7:d; })();
 
   // chi è in turno ADESSO + che tipo di turno (per la statepill)
-  const { data: evs } = await sb.from('events').select('member_id,category,start_at,end_at,duty_type,title')
+  const { data: evs } = await sb.from('events').select('member_id,category,start_at,end_at,duty_type,title,sick')
     .eq('household_id', state.household.id).eq('category','lavoro')
     .gte('start_at', today+'T00:00:00').lt('start_at', today+'T23:59:59');
   todayState.flightMembers = new Set();
   todayState.dutyLabels = new Map();
   (evs||[]).forEach(e=>{
     if(!e.member_id) return;
+    if(e.sick){ todayState.flightMembers.add(e.member_id); todayState.dutyLabels.set(e.member_id, 'SICK'); return; } // tutto il giorno
     const s = e.start_at ? toMin(e.start_at.slice(11,16)) : null;
     const en = e.end_at ? toMin(e.end_at.slice(11,16)) : (s!=null ? s+120 : null);
     if(s==null) return;
@@ -515,16 +516,17 @@ async function loadTodayStates(){
 
   // orari di oggi (scuola/attività) attivi ADESSO, escludendo chi è in vacanza
   const memberIds = state.members.map(m=>m.id);
-  const { data: scheds } = await sb.from('member_schedules').select('member_id,weekday,label,active,start_time,end_time')
+  const { data: scheds } = await sb.from('member_schedules').select('member_id,weekday,label,kind,active,start_time,end_time,start_date,end_date')
     .in('member_id', memberIds).eq('weekday', weekday).eq('active', true);
-  const { data: excs } = await sb.from('schedule_exceptions').select('member_id,start_date,end_date')
+  const { data: excs } = await sb.from('schedule_exceptions').select('*')
     .in('member_id', memberIds).lte('start_date', today).gte('end_date', today);
-  const inVacanza = new Set((excs||[]).map(e=>e.member_id));
+  todayState.malati = new Set((excs||[]).filter(e=>e.motivo==='malattia').map(e=>e.member_id));
 
   todayState.schoolMembers = new Set();
   todayState.activityMembers = new Map();
-  (scheds||[]).forEach(s=>{
-    if(inVacanza.has(s.member_id)) return;
+  const attivi = (scheds||[]).filter(s=>!(s.start_date && today<s.start_date) && !(s.end_date && today>s.end_date));
+  // vacanze, malattia, entrate e uscite diverse
+  memberIds.flatMap(id=>applicaEccezioni(attivi.filter(s=>s.member_id===id), excs, id, today)).forEach(s=>{
     // se ha orario, controlla la fascia; se non ha orario, considera "tutto il giorno"
     const st = s.start_time ? toMin(s.start_time.slice(0,5)) : 0;
     const en = s.end_time ? toMin(s.end_time.slice(0,5)) : 1440;
@@ -567,9 +569,10 @@ function memberState(m){
   if(todayState.loaded){
     if(todayState.flightMembers.has(m.id)){
       const lbl = todayState.dutyLabels ? (todayState.dutyLabels.get(m.id)||'IN VOLO') : 'IN VOLO';
-      const col = lbl==='IN VOLO' ? '#5b6cff' : (lbl==='RIPOSO'?'#78d296':(['FERIE','CONGEDO','FESTIVO'].includes(lbl)?'#22b8a6':'#ffaa3c'));
+      const col = lbl==='IN VOLO' ? '#5b6cff' : (lbl==='RIPOSO'?'#78d296':(lbl==='SICK'?'#e2574c':['FERIE','CONGEDO','FESTIVO'].includes(lbl)?'#22b8a6':'#ffaa3c'));
       return { t:lbl, c:col };
     }
+    if(todayState.malati && todayState.malati.has(m.id)) return { t:'MALATTIA', c:'#e2574c' };
     if(todayState.schoolMembers.has(m.id)) return { t:'SCUOLA', c:'#ffaa3c' };
     if(todayState.activityMembers.has(m.id)) return { t:todayState.activityMembers.get(m.id), c:'#9d7bff' };
     return { t:'CASA', c:'#7a85a8' };
@@ -690,7 +693,7 @@ async function loadHomeExtras(){
       const col = CAT_COLORS[e.category]||'var(--ink-soft)';
       const row=document.createElement('div'); row.className='ev';
       row.innerHTML=`<span class="time time-range">${timeHtml}</span><span class="dot" style="background:${col}"></span>
-        <div><div class="ti">${e.title}</div><div class="meta">${[memName,e.location].filter(Boolean).join(' · ')}</div></div>`;
+        <div><div class="ti${e.sick?' ti-sick':''}">${e.title}</div>${e.sick?'<span class="sick-tag">🤒 Sick</span>':''}<div class="meta">${[memName,e.location].filter(Boolean).join(' · ')}</div></div>`;
       row.onclick=()=>openEventView(e);
       aw.appendChild(row);
     });

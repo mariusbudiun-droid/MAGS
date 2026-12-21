@@ -816,3 +816,20 @@ body[data-glass="on"] .glass-slider{background:var(--g-surface);border-color:var
 .voce-help h3{font-size:14px;margin:16px 0 6px;opacity:.85}
 .voce-help p{font-size:14px;line-height:1.45;margin:0 0 8px}
 .voce-help ul{font-size:13px;line-height:1.45;margin:0 0 16px;padding-left:18px}
+
+/* assenze, Sick e conflitti (v1.9.0) */
+.ric-row .ric-tap{cursor:pointer;padding:5px 10px 5px 5px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);}
+.ti-sick{text-decoration:line-through;opacity:.55;}
+.sick-tag{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:#e2574c;}
+.avvisi{margin-top:6px;padding:12px;border-radius:14px;border:1px solid color-mix(in srgb,#ff8c1a 55%,transparent);background:color-mix(in srgb,#ff8c1a 10%,transparent);}
+.avv-t{font-weight:700;font-size:14px;color:var(--ink);}
+.avv-b + .avv-t,.avv-ora + .avv-t,.avv-r + .avv-t{margin-top:12px;}
+.avv-r{font-size:13px;color:var(--ink);margin-top:3px;word-break:break-word;}
+.avv-b{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;}
+.sceltaq{border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:18px;padding:9px 13px;font-family:var(--display);font-weight:600;font-size:13px;cursor:pointer;text-align:left;}
+.sceltaq.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:700;}
+.avv-ora{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:10px;}
+.avv-ora .field{width:auto;flex:1;margin:0;}
+.ass-sub{font-size:13px;color:var(--ink-soft);margin:-4px 0 8px;}
+.ass-col{flex-direction:column;margin-bottom:6px;}
+.exc-passate summary{padding:12px 2px;font-size:13px;font-weight:600;color:var(--ink-soft);cursor:pointer;}

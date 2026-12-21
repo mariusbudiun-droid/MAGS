@@ -273,7 +273,7 @@
         <div class="sec-row"><h2>Attività e orari</h2><button class="editbtn" id="sch-add-act">+ Aggiungi</button></div>
         <div class="card" id="sch-list" style="padding:6px 16px;"></div>
 
-        <div class="sec-row"><h2>Vacanze e feste</h2><button class="editbtn" id="sch-add-exc">+ Aggiungi</button></div>
+        <div class="sec-row"><h2>Vacanze, feste e assenze</h2><button class="editbtn" id="sch-add-exc">+ Aggiungi</button></div>
         <div class="card" id="sch-exc-list" style="padding:6px 16px;"></div>
       </div>
     </div>
@@ -495,15 +495,34 @@
     </div>
   </div>
 
+  <!-- Assenza di un bambino in un giorno -->
+  <div class="modal hidden" id="ass-modal">
+    <div class="modal-card">
+      <h2 class="modal-title" id="ass-title"></h2>
+      <div class="ass-sub" id="ass-sub"></div>
+      <div class="avv-b ass-col" id="ass-scelte"></div>
+      <div id="ass-ora-wrap"><label class="field-label" id="ass-ora-lbl">Entra alle</label><input class="field" id="ass-ora" type="time"></div>
+      <div class="row2">
+        <div style="flex:1"><label class="field-label">Dal</label><input class="field" id="ass-dal" type="date"></div>
+        <div style="flex:1"><label class="field-label">Al</label><input class="field" id="ass-al" type="date"></div>
+      </div>
+      <button class="btn-primary" id="ass-save">Salva</button>
+      <button class="btn-ghost" id="ass-rientro" type="button"></button>
+      <button class="btn-ghost" id="ass-cancel" type="button">Annulla</button>
+      <p class="auth-error hidden" id="ass-error"></p>
+    </div>
+  </div>
+
   <!-- Modal vacanza/festa -->
   <div class="modal hidden" id="exc-modal">
     <div class="modal-card">
-      <h2 class="modal-title">Vacanza o festa</h2>
+      <h2 class="modal-title">Vacanza, festa o assenza</h2>
       <label class="field-label">Tipo</label>
       <select class="field" id="exc-kind">
         <option value="vacanza">Vacanza</option>
         <option value="festa">Festa / chiusura</option>
         <option value="assenza">Assenza</option>
+        <option value="malattia">Malattia</option>
       </select>
       <label class="field-label">Descrizione (facoltativo)</label>
       <input class="field" id="exc-note" placeholder="Es. Vacanze estive">
@@ -573,6 +592,9 @@
       <div class="evview-row" id="evv-loc-row"><span class="evview-ic">📍</span><div id="evv-loc"></div></div>
       <div class="evview-row" id="evv-who-row"><span class="evview-ic">👥</span><div class="evview-who" id="evv-who"></div></div>
       <div class="evview-row" id="evv-note-row"><span class="evview-ic">📝</span><div class="evview-note" id="evv-note"></div></div>
+      <div class="evview-row" id="evv-sick-row"><span class="evview-ic">🤒</span><div>Segnato Sick: il turno resta qui, ma senza avviso del check-in e pranzo al sacco.</div></div>
+      <div class="avvisi hidden" id="evv-avvisi"></div>
+      <button class="btn-ghost" id="evv-sick" type="button">🤒 Segna Sick</button>
       <a class="btn-primary evview-nav" id="evv-nav" href="#" target="_blank" rel="noopener">Naviga</a>
     </div>
   </div>
@@ -923,6 +945,7 @@
 <script src="casa.js"></script>
 <script src="roster-video.js"></script>
 <script src="calendario.js"></script>
+<script src="impegni.js"></script>
 <script src="soldi.js"></script>
 <script>
   if('serviceWorker' in navigator){
