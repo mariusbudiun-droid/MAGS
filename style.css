@@ -273,7 +273,6 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 .spesa-actions{display:flex;gap:8px;margin-top:10px;align-items:stretch;}
 .spesa-actions .btn-primary{flex:1;margin-top:0;}
 .spesa-actions #lista-config{margin-top:0;width:48px;flex:none;padding:0;font-size:18px;}
-.meta-cico{font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:1px;}
 .clear-checked{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);background:var(--surface2);color:var(--ink-soft);border-radius:11px;font-family:var(--body);font-weight:700;font-size:13px;cursor:pointer;}
 .clear-checked:active{background:var(--line-soft);}
 .legend-people span b.lp-ini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:9px;font-weight:800;margin-right:5px;font-family:var(--mono);}
@@ -595,11 +594,17 @@ body[data-lum="dark"] .sbar{opacity:1;filter:saturate(.8) brightness(1.2);} /* s
 .daychip.grp{width:auto;height:auto;background:none;gap:1px;display:inline-flex;}
 .daychip.grp b{display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:50%;font-size:7px;font-weight:800;color:#fff;}
 .daychip.fam{width:auto;height:13px;background:none;}
-.dot-chip{display:inline-flex;align-items:center;justify-content:center;min-width:14px;}
-.dot-chip .daychip.grp b{width:16px;height:16px;font-size:8px;}
-.ric-row{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 0 8px;border-bottom:1px solid var(--line-soft);font-size:12.5px;color:var(--ink);}
-.ric-row span{display:inline-flex;align-items:center;gap:5px;}
-.ric-ini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:8px;font-weight:800;color:#fff;}
+/* impegni del giorno: una pillola per impegno, uguale per tutti */
+.gi-list{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:10px 0;}
+.gi{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:30px;padding:5px 12px 5px 6px;border-radius:16px;background:var(--surface2);border:1px solid var(--line);font-size:13px;line-height:1.3;color:var(--ink);}
+.gi-tap{cursor:pointer;}
+.gi>*{flex:none;}
+.gi .gi-t{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;}
+.gi .gi-o{white-space:nowrap;}
+.gi .gi-l{flex:0 99999 auto;min-width:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--ink-soft);}
+.gi .daychip.grp b{width:18px;height:18px;font-size:9px;}
+.gi .daychip.fam svg{width:22px;height:15px;}
+.gi .daychip.fam g{fill:var(--ink-soft);}
 .mg-chips .daychip.grp b{width:11px;height:11px;font-size:6.5px;}
 .mg-chips .daychip.fam svg{width:14px;height:10px;}
 .mg-chips{gap:1px 2px;}
@@ -818,7 +823,6 @@ body[data-glass="on"] .glass-slider{background:var(--g-surface);border-color:var
 .voce-help ul{font-size:13px;line-height:1.45;margin:0 0 16px;padding-left:18px}
 
 /* assenze, Sick e conflitti (v1.9.0) */
-.ric-row .ric-tap{cursor:pointer;padding:5px 10px 5px 5px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);}
 .ti-sick{text-decoration:line-through;opacity:.55;}
 .sick-tag{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:#e2574c;}
 .avvisi{margin-top:6px;padding:12px;border-radius:14px;border:1px solid color-mix(in srgb,#ff8c1a 55%,transparent);background:color-mix(in srgb,#ff8c1a 10%,transparent);}

@@ -432,74 +432,55 @@ function renderDayAgenda(){
   $('cal-daytitle').textContent = label.charAt(0).toUpperCase()+label.slice(1);
 
   const wrap=$('cal-events'); wrap.innerHTML='';
-  const evs = eventsForDay(sel);
-  // riga "chi fa cosa": scuola, attività, vacanze dei membri
+  // un'unica lista per tutti: iniziale della persona, cosa deve fare, orario
   const fm=state.cal.filterMember;
-  const ric=[];
+  const voci=[]; // { ora, html, apri }
   state.members.forEach(m=>{
     if(fm!=='all' && fm!==m.id) return;
-    const ini=`<b class="ric-ini" style="background:${m.color||'var(--ink-soft)'}">${(m.display_name||'?').charAt(0).toUpperCase()}</b>`;
+    const chip=`<span class="daychip grp"><b style="background:${memberColor(m.id)}">${memberInitial(m.id)}</b></span>`;
     // toccando la riga si segna malattia, assenza, entrata o uscita diversa
-    const tap=(x,t)=>ric.push(`<span class="ric-tap" data-ass="${m.id}"${x&&x.event_id?` data-ev="${x.event_id}"`:''}>${ini}${t} ›</span>`);
+    const tap=(x,t,ora)=>voci.push({ ora:ora||'', html:`${chip}<span class="gi-t">${escapeHtml(t)}</span>`, apri:()=>{
+      // nata da un appuntamento: si cambia dalla sua scheda
+      const ev=x&&x.event_id && state.cal.events.find(e=>e.id===x.event_id);
+      if(ev) openEventView(ev); else openAssenza(m.id, sel);
+    } });
     const xs=eccezioniDi(m.id, sel);
     const tutto=xs.find(x=>x.motivo==='malattia') || xs.find(x=>!excParziale(x) && !x.attivita);
-    if(tutto){ if(tutto.kind==='assenza') tap(tutto, excTesto(tutto)); else ric.push(`<span>${ini}${excTesto(tutto)}</span>`); return; }
+    if(tutto){
+      if(tutto.kind==='assenza') tap(tutto, excTesto(tutto));
+      else voci.push({ ora:'', html:`${chip}<span class="gi-t">${escapeHtml(excTesto(tutto))}</span>` });
+      return;
+    }
     xs.filter(x=>!excParziale(x)).forEach(x=>tap(x, excTesto(x)));
     schedulesOn(m.id, sel).forEach(s=>{
-      const t=(s.start_time||'').slice(0,5)+(s.end_time?'–'+s.end_time.slice(0,5):'');
+      const ini=(s.start_time||'').slice(0,5);
+      const t=ini+(s.end_time?'–'+s.end_time.slice(0,5):'');
       const x=xs.find(y=>excParziale(y) && excVale(y,s));
       const nota=[s.tardi?'entra tardi':'', s.prima?'esce prima':''].filter(Boolean).join(', ');
-      tap(x, `${s.label||'Attività'}${t?' '+t:''}${nota?' · '+nota:''}`);
+      tap(x, `${s.label||'Attività'}${t?' '+t:''}${nota?' · '+nota:''}`, ini);
     });
   });
-  if(ric.length){
-    const r=document.createElement('div'); r.className='ric-row'; r.innerHTML=ric.join('');
-    r.querySelectorAll('.ric-tap').forEach(el=>el.onclick=()=>{
-      // nata da un appuntamento: si cambia dalla sua scheda
-      const ev=el.dataset.ev && state.cal.events.find(e=>e.id===el.dataset.ev);
-      if(ev) openEventView(ev); else openAssenza(el.dataset.ass, sel);
-    });
-    wrap.appendChild(r);
-  }
-  if(evs.length===0){ wrap.insertAdjacentHTML('beforeend','<div class="ev-empty">Nessun appuntamento. Tocca + per aggiungerne uno.</div>'); return; }
-  evs.forEach(e=>{
-    const mids = eventMembers(e);
-    let memName='';
-    if(mids.length>=2){
-      const allIds = state.members.map(m=>m.id);
-      const isAll = allIds.length && allIds.every(id=>mids.includes(id));
-      memName = isAll ? 'Tutta la famiglia' : mids.map(id=>{ const m=state.members.find(x=>x.id===id); return m?m.display_name:''; }).filter(Boolean).join(', ');
-    } else if(mids.length===1){
-      const m=state.members.find(x=>x.id===mids[0]); memName=m?m.display_name:'';
-    }
-    // estrai CI/CO dalla nota (voli da roster)
-    let ci='', co='';
-    if(e.note){
-      const m = e.note.match(/CI:\s*([0-9:—]+)\s+CO:\s*([0-9:—]+)/);
-      if(m){ ci=m[1]; co=m[2]; }
-    }
-    // colonna orario: inizio (sopra) e fine (sotto)
-    let timeHtml;
-    if(e.all_day){
-      timeHtml = `<span class="t1">all-day</span>`;
-    } else {
-      const startT = (e.start_at||'').slice(11,16);
-      // fine: orario CO del volo, oppure end_at dell'evento
-      let endT = (co && co!=='—') ? co : ((e.end_at||'').slice(11,16));
-      timeHtml = startT
-        ? `<span class="t1">${startT}</span>${endT?`<span class="t2">${endT}</span>`:''}`
-        : '';
-    }
-    const cico = (ci||co) ? `CI ${ci||'—'} · CO ${co||'—'}` : '';
-    const row=document.createElement('div'); row.className='ev';
-    row.innerHTML = `<span class="time time-range">${timeHtml}</span>
-      <span class="dot-chip">${e.category==='lavoro' ? `<span class="dot" style="background:${CAT_COLORS.lavoro}"></span>` : eventChip(e)}</span>
-      <div><div class="ti${e.sick?' ti-sick':''}">${e.title}</div>${e.sick?'<span class="sick-tag">🤒 Sick</span>':''}
-      <div class="meta">${[memName, CAT_LABELS[e.category], e.location].filter(Boolean).join(' · ')}</div>
-      ${cico?`<div class="meta meta-cico">${cico}</div>`:''}</div>`;
-    row.onclick=()=>openEventView(e);
-    wrap.appendChild(row);
+  eventsForDay(sel).forEach(e=>{
+    // turni da roster: check-in e check-out sono nella nota
+    const cc=(e.note||'').match(/CI:\s*([0-9:—]+)\s+CO:\s*([0-9:—]+)/);
+    const ini=(e.start_at||'').slice(11,16), fine=(e.end_at||'').slice(11,16);
+    const t = cc ? `CI ${cc[1]} · CO ${cc[2]}` : e.all_day ? '' : ini+(fine&&fine!==ini?'–'+fine:'');
+    const iniziaPrima=(e.start_at||'').slice(0,10)<sel;
+    voci.push({ ora: e.all_day||iniziaPrima ? '' : ini,
+      html:`${eventChip(e)}<span class="gi-t"><span class="${e.sick?'ti-sick':''}">${escapeHtml(e.title)}</span>${t?` <span class="gi-o">${escapeHtml(t)}</span>`:''}${e.sick?' <span class="sick-tag">🤒 Sick</span>':''}</span>${e.location?`<span class="gi-l">${escapeHtml(e.location)}</span>`:''}`,
+      apri:()=>openEventView(e) });
   });
+  if(!voci.length){ wrap.innerHTML='<div class="ev-empty">Nessun appuntamento. Tocca + per aggiungerne uno.</div>'; return; }
+  // prima le cose di tutto il giorno, poi in ordine di orario
+  voci.sort((a,b)=>a.ora.localeCompare(b.ora));
+  const lista=document.createElement('div'); lista.className='gi-list';
+  voci.forEach(v=>{
+    const el=document.createElement('div'); el.className='gi'+(v.apri?' gi-tap':'');
+    el.innerHTML=v.html+(v.apri?'<span class="gi-f">›</span>':'');
+    if(v.apri) el.onclick=v.apri;
+    lista.appendChild(el);
+  });
+  wrap.appendChild(lista);
 }
 
 // nav settimane
