@@ -1,8 +1,8 @@
 // Vercel Serverless Function — api/voce-spesa.js
 // Spesa a voce: aggiunge cose alla lista Spesa (o Farmacia) di MAGS.
 //
-// 1) Skill Alexa privata "lista mags" (endpoint HTTPS: https://mags-green.vercel.app/api/voce-spesa?k=CODICE)
-//    "Alexa, chiedi a lista mags di aggiungere latte e pane"
+// 1) Skill Alexa privata, nome di chiamata "applicazione famiglia" (endpoint HTTPS: https://mags-green.vercel.app/api/voce-spesa?k=CODICE)
+//    "Alexa, chiedi ad applicazione famiglia di aggiungere latte e pane"
 // 2) Comando rapido di Siri: POST { "codice": "...", "testo": "latte e pane", "fonte": "siri" }
 //
 // Il codice segreto è controllato nel database (funzione mags_app.voce_spesa_add, segreto 'voce'
