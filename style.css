@@ -285,6 +285,7 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 .spesa-prev-row input{width:19px;height:19px;accent-color:var(--accent);}
 
 /* import roster */
+.roster-passi{text-align:left;margin:0 0 16px;padding-left:20px;font-size:13px;line-height:1.6;}
 .roster-msg{text-align:center;padding:16px;font-size:13.5px;font-weight:600;border-radius:14px;margin-top:12px;}
 .roster-msg.load{background:var(--surface2);color:var(--ink-soft);}
 .roster-msg.err{background:#e23b5a14;color:#e23b5a;}

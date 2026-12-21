@@ -250,9 +250,16 @@
       <!-- sotto: voli (import roster) -->
       <div class="sub" id="cal-voli">
         <div class="card pad" style="text-align:center;padding:20px;">
-          <div style="font-size:13px;color:var(--ink-soft);margin-bottom:14px;line-height:1.5;">Carica uno screenshot del roster da Ryanair Connect.<br>L'AI lo legge e crea i voli nel calendario.</div>
-          <button class="btn-primary" id="roster-pick" style="margin-top:0;">📷 Importa roster</button>
-          <input type="file" id="roster-file" accept="image/*" style="display:none;">
+          <div style="font-size:13px;color:var(--ink-soft);margin-bottom:14px;line-height:1.5;">MAGS legge il roster da Ryanair Connect e ti mostra l'anteprima prima di salvare.</div>
+          <ol class="roster-passi">
+            <li>In Ryanair Connect apri <b>Roster</b> (la lista con CHECKIN, voli e orari, non la griglia Calendar).</li>
+            <li>Dal Control Center avvia <b>Screen Recording</b>.</li>
+            <li>Scorri la lista <b>piano</b> fino all'ultimo giorno che ti serve, poi ferma la registrazione.</li>
+            <li>Torna qui e scegli il video.</li>
+          </ol>
+          <button class="btn-primary" id="roster-pick" style="margin-top:0;">🎬 Scegli video o screenshot</button>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:10px;line-height:1.5;">Vanno bene anche più screenshot insieme, in ordine (massimo 20), o uno solo della tabella di connect.ryanair.com.</div>
+          <input type="file" id="roster-file" accept="image/*,video/*" multiple style="display:none;">
         </div>
         <div id="roster-status"></div>
         <div id="roster-preview"></div>
@@ -447,7 +454,7 @@
     <div class="modal-card" style="text-align:center;padding-bottom:40px;">
       <div class="spinner"></div>
       <h2 class="modal-title" style="margin-top:14px;">Sto leggendo il roster…</h2>
-      <p class="placeholder-text" id="roster-loading-msg">Invio dello screenshot all'analisi. Può richiedere qualche secondo.</p>
+      <p class="placeholder-text" id="roster-loading-msg">Preparo le immagini…</p>
     </div>
   </div>
 
@@ -914,6 +921,7 @@
 <script src="app.js"></script>
 <script src="famiglia.js"></script>
 <script src="casa.js"></script>
+<script src="roster-video.js"></script>
 <script src="calendario.js"></script>
 <script src="soldi.js"></script>
 <script>

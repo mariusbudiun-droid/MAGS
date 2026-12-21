@@ -809,8 +809,8 @@ async function splitMultiDay(ev, dayStr){
 
 document.querySelectorAll('#cal-subnav .s').forEach(s=>{
   s.addEventListener('click', ()=>{
-    // pillola azione "+ Roster": apre direttamente il file picker, non cambia sezione
-    if(s.dataset.act==='roster'){ $('roster-file').click(); return; }
+    // "+ Roster": apre la sezione con le istruzioni e il pulsante per scegliere video o screenshot
+    if(s.dataset.act==='roster'){ showRosterSection(); return; }
     if(s.dataset.act==='periodo'){ openSpecialModal(); return; }
     document.querySelectorAll('#cal-subnav .s').forEach(x=>x.classList.remove('on'));
     s.classList.add('on');
@@ -845,47 +845,38 @@ let rosterDays = null; // giorni importati in attesa di conferma
 $('roster-pick').addEventListener('click', ()=> $('roster-file').click());
 
 $('roster-file').addEventListener('change', async (e)=>{
-  const file = e.target.files[0];
-  if(!file) return;
+  const files = Array.from(e.target.files||[]);
+  e.target.value='';
+  if(!files.length) return;
+  rosterDays=null;
   $('roster-preview').innerHTML='';
+  clearRosterStatus();
   // overlay a schermo intero (visibile ovunque tu sia)
-  $('roster-loading-msg').textContent = "Invio dello screenshot all'analisi. Può richiedere qualche secondo.";
+  const avviso = (msg)=>{ $('roster-loading-msg').textContent = msg+' Non chiudere MAGS.'; };
+  avviso('Preparo le immagini…');
   $('roster-loading').classList.remove('hidden');
-
   try{
-    const base64 = await fileToBase64(file);
-    $('roster-loading-msg').textContent = "Analisi in corso… ci siamo quasi.";
-    const resp = await fetch('/api/import-roster', {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ imageBase64: base64, mediaType: file.type })
-    });
-    const data = await resp.json();
-    $('roster-loading').classList.add('hidden');
-    if(!resp.ok || !data.success){
-      alert(data.error || 'Import non riuscito. Riprova con uno screenshot più nitido.');
-      return;
-    }
-    rosterDays = (data.days||[]).filter(d=> d.type);
-    if(rosterDays.length===0){
-      alert('Nessun impegno trovato nello screenshot.');
-      return;
-    }
-    // porta l'utente alla sezione roster per vedere e confermare la preview
+    const days = await leggiRoster(files, avviso);   // roster-video.js
     showRosterSection();
-    clearRosterStatus();
+    if(!days.length){
+      setRosterStatus('err','Nessun turno trovato. Serve la lista Roster (con CHECKIN, voli e orari), non la griglia Calendar.');
+      return;
+    }
+    rosterDays = days;
     renderRosterPreview();
   }catch(err){
+    showRosterSection();
+    setRosterStatus('err', (err&&err.message)||'Import non riuscito. Riprova.');
+  }finally{
     $('roster-loading').classList.add('hidden');
-    alert('Errore durante l\'import: '+(err.message||err));
   }
-  e.target.value='';
 });
 
 // mostra la sezione roster (cal-voli) e attiva la pillola
 function showRosterSection(){
   document.querySelectorAll('#cal-subnav .s').forEach(x=>x.classList.remove('on'));
   ['cal-agenda','cal-voli','cal-scuola'].forEach(id=>{ const el=$(id); if(el) el.classList.remove('on'); });
+  const pill=document.querySelector('#cal-subnav .s[data-act="roster"]'); if(pill) pill.classList.add('on');
   const voli=$('cal-voli'); if(voli) voli.classList.add('on');
   const fab=$('fab-event'); if(fab) fab.classList.add('hidden');
 }
@@ -904,14 +895,30 @@ function clearRosterStatus(){ $('roster-status').innerHTML=''; }
 
 // descrizione leggibile di un giorno di roster
 const DUTY_LABELS = {
-  flight:'Volo', hsby:'Standby casa', ad:'Standby aeroporto', off:'Riposo',
+  flight:'Volo', training:'Training', hsby:'Standby casa', ad:'Standby aeroporto', off:'Riposo',
   al:'Ferie', parental:'Congedo parentale', bhol:'Festivo', vto:'VTO', sick:'Malattia', ul:'Permesso', pl:'Permesso'
 };
 function dutyDescription(d){
   if(d.type==='flight' && Array.isArray(d.flights) && d.flights.length){
-    return flightRoute(d) + (d.deadhead ? ' (DH)' : '');
+    const rotta = flightRoute(d) + (d.deadhead ? ' (DH)' : '');
+    return d.training ? `${trainingName(d.training)} · ${rotta}` : rotta;
   }
+  if(d.training) return trainingName(d.training);
+  if(d.type==='other') return d.assignment||'Duty';
   return DUTY_LABELS[d.type] || (d.assignment||'Duty');
+}
+// training a terra: "Training CRMS", "Training 3R/T" (3R/T = antincendio)
+function trainingName(t){ return 'Training'+(t.code ? ' '+t.code : ''); }
+// orari del training in ora italiana
+function trainingTimes(d){
+  const t=d.training||{};
+  return { start: t.start ? utcToLocalHHMM(t.start, d.date) : null, end: t.end ? utcToLocalHHMM(t.end, d.date) : null };
+}
+// riga di dettaglio: "Training 3R/T · STN 09:00–11:30"
+function trainingLine(d){
+  const t=trainingTimes(d);
+  const dove=[d.training.place, [t.start,t.end].filter(Boolean).join('–')].filter(Boolean).join(' ');
+  return trainingName(d.training)+(dove ? ' · '+dove : '');
 }
 // rotta compatta: solo le destinazioni (esclude la base PSR). Es: STN · TPS
 const HOME_BASE = 'PSR';
@@ -944,8 +951,14 @@ function dutyCheckInOut(d){
   const primo=d.flights[0], ultimo=d.flights[d.flights.length-1];
   const dep = primo?.dep ? utcToLocalHHMM(primo.dep, d.date) : null;
   const arr = ultimo?.arr ? utcToLocalHHMM(ultimo.arr, d.date) : null;
-  const ci = d.checkIn ? utcToLocalHHMM(d.checkIn, d.date) : (dep?shiftHHMM(dep,-45):null);
-  const co = d.checkOut ? utcToLocalHHMM(d.checkOut, d.date) : (arr?shiftHHMM(arr,30):null);
+  let ci = d.checkIn ? utcToLocalHHMM(d.checkIn, d.date) : (dep?shiftHHMM(dep,-45):null);
+  let co = d.checkOut ? utcToLocalHHMM(d.checkOut, d.date) : (arr?shiftHHMM(arr,30):null);
+  // giorno con volo e training (es. antincendio e rientro in DH): la giornata comprende anche il training
+  if(d.training){
+    const t=trainingTimes(d);
+    if(t.start && ci && t.start<ci) ci=t.start;
+    if(t.end && co && co>=(ci||'') && t.end>co) co=t.end;
+  }
   return { ci, co };
 }
 function dutyTimes(d){
@@ -957,6 +970,7 @@ function dutyTimes(d){
       end: ultimo?.arr ? utcToLocalHHMM(ultimo.arr, d.date) : null,
     };
   }
+  if(d.type==='training' && d.training) return trainingTimes(d);
   if(d.hsbyStart || d.hsbyEnd){
     return {
       start: d.hsbyStart ? utcToLocalHHMM(d.hsbyStart, d.date) : null,
@@ -968,7 +982,7 @@ function dutyTimes(d){
 
 function renderRosterPreview(){
   const wrap=$('roster-preview');
-  let html=`<div class="sec-row"><h2>Trovati: ${rosterDays.length} giorni</h2></div><div class="card" style="padding:6px 16px;">`;
+  let html=`<div class="sec-row"><h2>${rosterDays.length===1?'Trovato 1 giorno':'Trovati '+rosterDays.length+' giorni'}</h2></div><div class="card" style="padding:6px 16px;">`;
   rosterDays.forEach(d=>{
     const dLabel = new Date(d.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
     const desc = dutyDescription(d);
@@ -978,13 +992,15 @@ function renderRosterPreview(){
     let extra;
     if(d.type==='flight' && d.flights?.length){
       extra = (cio.ci||cio.co) ? `CI: ${cio.ci||'—'} · CO: ${cio.co||'—'}` : orario;
-    } else { extra = orario; }
+      if(d.training) extra = trainingLine(d)+(extra?'<br>'+extra:'');
+    } else if(d.training){ extra = trainingLine(d); }
+    else { extra = orario; }
     html+=`<div class="rday"><span class="rd">${dLabel}</span>
-      <div><div class="rt">${desc}<span class="rbadge">${d.assignment||d.type||''}</span></div>
+      <div><div class="rt">${desc}${d.type==='training'?'':`<span class="rbadge">${d.assignment||d.type||''}</span>`}</div>
       ${extra?`<div class="rm">${extra}</div>`:''}</div></div>`;
   });
   html+=`</div>
-    <button class="btn-primary" id="roster-confirm">Aggiungi ${rosterDays.length} giorni al calendario</button>
+    <button class="btn-primary" id="roster-confirm">Aggiungi ${rosterDays.length===1?'1 giorno':rosterDays.length+' giorni'} al calendario</button>
     <button class="btn-ghost" id="roster-cancel" style="margin-top:8px;">Annulla</button>`;
   wrap.innerHTML=html;
 
@@ -1001,7 +1017,8 @@ async function saveRoster(){
     const t = dutyTimes(d);
     const allDay = !t.start;  // se non c'è orario, evento tutto il giorno (es. ferie)
     const cio = dutyCheckInOut(d);
-    let note = `Roster · ${DUTY_LABELS[d.type]||d.type||''}${d.assignment?' · '+d.assignment:''}`;
+    let note = `Roster · ${DUTY_LABELS[d.type]||d.type||''}${d.assignment&&d.type!=='training'?' · '+d.assignment:''}`;
+    if(d.training) note += `\n${trainingLine(d)}`;
     if(cio.ci || cio.co){ note += `\nCI: ${cio.ci||'—'}  CO: ${cio.co||'—'}`; }
     // duty_type per colorare il calendario
     let duty_type;
@@ -1009,7 +1026,9 @@ async function saveRoster(){
       // early se il check-in è prima delle 10:00, altrimenti late
       const ciMin = cio.ci ? (parseInt(cio.ci.slice(0,2))*60+parseInt(cio.ci.slice(3,5))) : (t.start?parseInt(t.start.slice(0,2))*60:600);
       duty_type = ciMin < 10*60 ? 'early' : 'late';
-    } else if(['hsby','ad'].includes(d.type)){
+    } else if(['hsby','ad','training'].includes(d.type)){
+      // il training a terra usa gli stessi tipi dell'AD: colore del turno e avviso 1h30 prima,
+      // ma niente pranzo al sacco e niente riga ✈️ nel menù (quelli guardano solo early/late)
       // standby segue early/late dall'orario di inizio, se c'è
       if(t.start){ const sm=parseInt(t.start.slice(0,2))*60+parseInt(t.start.slice(3,5)); duty_type = sm < 10*60 ? 'standby_early' : 'standby_late'; }
       else duty_type='standby';
@@ -1038,7 +1057,7 @@ async function saveRoster(){
       start_at: allDay ? `${d.date}T00:00:00` : `${d.date}T${sTime}:00`,
       end_at: (!allDay && endSameDay) ? `${d.date}T${endSameDay}:00` : null,
       all_day: allDay,
-      location: d.type==='flight' ? 'PSR' : null,
+      location: d.type==='flight' ? 'PSR' : (d.type==='training' ? (d.training?.place||null) : null),
       note,
       source: 'roster',
       created_by: state.me ? state.me.id : null,
@@ -1061,7 +1080,7 @@ async function saveRoster(){
 
   rosterDays=null;
   $('roster-preview').innerHTML='';
-  setRosterStatus('ok', `${rows.length} voli aggiunti al calendario.`);
+  setRosterStatus('ok', rows.length===1 ? '1 giorno aggiunto al calendario.' : `${rows.length} giorni aggiunti al calendario.`);
   // ricarica la settimana corrente
   await applyCalView();
 }

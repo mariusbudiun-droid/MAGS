@@ -547,6 +547,7 @@ function toMin(hhmm){ if(!hhmm) return 0; const [h,m]=hhmm.split(':').map(Number
 function dutyShort(duty, title){
   const t=(title||'').toUpperCase();
   // riconosci sigle comuni dal titolo del turno
+  if(/^TRAINING/.test(t)) return 'TRAINING';
   if(/HSBY|HOME STANDBY|HSTBY/.test(t)) return 'HSBY';
   if(/\bAD\b|AIRPORT DUTY|ASBY|ASTBY/.test(t)) return 'AD';
   if(/SBY|STANDBY/.test(t)) return 'STANDBY';
