@@ -282,6 +282,7 @@
         <div class="s" data-s="casa-dispensa">A casa</div>
         <div class="s" data-s="casa-menu">Menù</div>
       </div>
+      <button class="btn-ghost" id="voce-help-open" style="margin:0 0 12px;">🎙 Comandi vocali (Alexa e Siri)</button>
 
       <!-- sotto: spesa -->
       <div class="sub on" id="casa-spesa">
@@ -613,6 +614,28 @@
       <button class="btn-primary" id="rp-save">Copia</button>
       <button class="btn-ghost" id="rp-cancel" style="margin-top:8px;">Annulla</button>
       <p class="auth-error hidden" id="rp-error"></p>
+    </div>
+  </div>
+
+  <!-- Modal comandi vocali -->
+  <div class="modal hidden" id="voce-help-modal">
+    <div class="modal-card voce-help">
+      <h2 class="modal-title">🎙 Comandi vocali</h2>
+      <h3>Alexa</h3>
+      <p><b>«Alexa, chiedi ad applicazione famiglia di aggiungere pane e latte»</b></p>
+      <p>Oppure in due tempi: <b>«Alexa, apri applicazione famiglia»</b>, poi rispondi solo <b>«pane»</b>.</p>
+      <p>Farmacia: <b>«Alexa, chiedi ad applicazione famiglia di aggiungere tachipirina alla farmacia»</b></p>
+      <h3>Siri (iPhone)</h3>
+      <p><b>«Ehi Siri, Aggiungi alla spesa»</b>, poi detta le cose, per esempio <b>«pane e latte»</b>.</p>
+      <p>Farmacia: detta <b>«tachipirina alla farmacia»</b>.</p>
+      <h3>Buono a sapersi</h3>
+      <ul>
+        <li>Puoi dire più cose insieme: «latte, pane e uova».</li>
+        <li>Se una cosa è già in lista non viene aggiunta due volte.</li>
+        <li>Se in A casa era ✅, passa a 🟡 «sta finendo».</li>
+        <li>In lista vedi 🎙 Alexa o 🎙 Siri accanto alle cose aggiunte a voce.</li>
+      </ul>
+      <button class="btn-primary" id="voce-help-close">Chiudi</button>
     </div>
   </div>
 

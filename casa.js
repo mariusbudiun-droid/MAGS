@@ -729,3 +729,12 @@ $('mn-clear').addEventListener('click', async ()=>{
 });
 
 // ============================================================
+
+// ---- Comandi vocali (v1.7.0): finestra con le frasi per Alexa e Siri ----
+(function(){
+  const m=$('voce-help-modal'); if(!m) return;
+  const open=()=>m.classList.remove('hidden'), close=()=>m.classList.add('hidden');
+  $('voce-help-open').addEventListener('click', open);
+  $('voce-help-close').addEventListener('click', close);
+  m.addEventListener('click', e=>{ if(e.target===m) close(); });
+})();

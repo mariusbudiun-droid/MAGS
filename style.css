@@ -810,3 +810,8 @@ body[data-glass="on"] .glass-slider{background:var(--g-surface);border-color:var
 .evview-note{white-space:pre-wrap;}
 .evview-nav{display:block;text-align:center;text-decoration:none;box-sizing:border-box;}
 .evview-nav::before{content:"➤  ";}
+
+/* Comandi vocali */
+.voce-help h3{font-size:14px;margin:16px 0 6px;opacity:.85}
+.voce-help p{font-size:14px;line-height:1.45;margin:0 0 8px}
+.voce-help ul{font-size:13px;line-height:1.45;margin:0 0 16px;padding-left:18px}
