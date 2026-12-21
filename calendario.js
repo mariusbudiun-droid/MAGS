@@ -384,16 +384,17 @@ async function loadWeekEvents(){
   patternAnchors = {};
 }
 
-function eventsForDay(dateStr){
-  return state.cal.events.filter(e=>{
+function eventsForDay(dateStr, evs, fm){
+  fm = fm || state.cal.filterMember;
+  return (evs||state.cal.events).filter(e=>{
     const d0 = (e.start_at||'').slice(0,10);
     const d1 = (e.end_at||'').slice(0,10);
     // evento multi-giorno: copre l'intervallo [d0, d1]
     const inRange = d1 && d1>d0 ? (dateStr>=d0 && dateStr<=d1) : (d0===dateStr);
     if(!inRange) return false;
-    if(state.cal.filterMember!=='all'){
+    if(fm!=='all'){
       const mids = eventMembers(e);
-      if(!mids.includes(state.cal.filterMember)) return false;
+      if(!mids.includes(fm)) return false;
     }
     return true;
   }).sort((a,b)=> (a.start_at||'').localeCompare(b.start_at||''));
@@ -425,15 +426,9 @@ function renderWeek(){
   }
 }
 
-function renderDayAgenda(){
-  const sel = state.cal.selDate;
-  const dObj = new Date(sel+'T12:00:00');
-  const label = dObj.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-  $('cal-daytitle').textContent = label.charAt(0).toUpperCase()+label.slice(1);
-
-  const wrap=$('cal-events'); wrap.innerHTML='';
-  // un'unica lista per tutti: iniziale della persona, cosa deve fare, orario
-  const fm=state.cal.filterMember;
+// impegni di un giorno, uguali per tutti: iniziale della persona, cosa deve fare, orario
+// (usata dal Calendario e dalla pagina Oggi, che passa i suoi eventi in evs)
+function vociDelGiorno(sel, evs, fm){
   const voci=[]; // { ora, html, apri }
   state.members.forEach(m=>{
     if(fm!=='all' && fm!==m.id) return;
@@ -441,7 +436,7 @@ function renderDayAgenda(){
     // toccando la riga si segna malattia, assenza, entrata o uscita diversa
     const tap=(x,t,ora)=>voci.push({ ora:ora||'', html:`${chip}<span class="gi-t">${escapeHtml(t)}</span>`, apri:()=>{
       // nata da un appuntamento: si cambia dalla sua scheda
-      const ev=x&&x.event_id && state.cal.events.find(e=>e.id===x.event_id);
+      const ev=x&&x.event_id && (evs||state.cal.events).find(e=>e.id===x.event_id);
       if(ev) openEventView(ev); else openAssenza(m.id, sel);
     } });
     const xs=eccezioniDi(m.id, sel);
@@ -460,7 +455,7 @@ function renderDayAgenda(){
       tap(x, `${s.label||'Attività'}${t?' '+t:''}${nota?' · '+nota:''}`, ini);
     });
   });
-  eventsForDay(sel).forEach(e=>{
+  eventsForDay(sel, evs, fm).forEach(e=>{
     // turni da roster: check-in e check-out sono nella nota
     const cc=(e.note||'').match(/CI:\s*([0-9:—]+)\s+CO:\s*([0-9:—]+)/);
     const ini=(e.start_at||'').slice(11,16), fine=(e.end_at||'').slice(11,16);
@@ -470,17 +465,31 @@ function renderDayAgenda(){
       html:`${eventChip(e)}<span class="gi-t"><span class="${e.sick?'ti-sick':''}">${escapeHtml(e.title)}</span>${t?` <span class="gi-o">${escapeHtml(t)}</span>`:''}${e.sick?' <span class="sick-tag">🤒 Sick</span>':''}</span>${e.location?`<span class="gi-l">${escapeHtml(e.location)}</span>`:''}`,
       apri:()=>openEventView(e) });
   });
-  if(!voci.length){ wrap.innerHTML='<div class="ev-empty">Nessun appuntamento. Tocca + per aggiungerne uno.</div>'; return; }
   // prima le cose di tutto il giorno, poi in ordine di orario
-  voci.sort((a,b)=>a.ora.localeCompare(b.ora));
+  return voci.sort((a,b)=>a.ora.localeCompare(b.ora));
+}
+// prefisso: testo davanti all'iniziale (es. "Domani")
+function listaImpegni(voci){
   const lista=document.createElement('div'); lista.className='gi-list';
   voci.forEach(v=>{
     const el=document.createElement('div'); el.className='gi'+(v.apri?' gi-tap':'');
-    el.innerHTML=v.html+(v.apri?'<span class="gi-f">›</span>':'');
+    el.innerHTML=(v.prefisso?`<span class="gi-p">${v.prefisso}</span>`:'')+v.html+(v.apri?'<span class="gi-f">›</span>':'');
     if(v.apri) el.onclick=v.apri;
     lista.appendChild(el);
   });
-  wrap.appendChild(lista);
+  return lista;
+}
+
+function renderDayAgenda(){
+  const sel = state.cal.selDate;
+  const dObj = new Date(sel+'T12:00:00');
+  const label = dObj.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+  $('cal-daytitle').textContent = label.charAt(0).toUpperCase()+label.slice(1);
+
+  const wrap=$('cal-events'); wrap.innerHTML='';
+  const voci=vociDelGiorno(sel, null, state.cal.filterMember);
+  if(!voci.length){ wrap.innerHTML='<div class="ev-empty">Nessun appuntamento. Tocca + per aggiungerne uno.</div>'; return; }
+  wrap.appendChild(listaImpegni(voci));
 }
 
 // nav settimane
@@ -655,7 +664,7 @@ $('ev-multi').addEventListener('change', ()=>{
 
 $('ev-more-btn').addEventListener('click', ()=>{ $('ev-more').classList.remove('hidden'); $('ev-more-btn').classList.add('hidden'); });
 
-function closeEventModal(){ $('event-modal').classList.add('hidden'); }
+function closeEventModal(){ if($('v-oggi').classList.contains('on')) loadHomeExtras();  $('event-modal').classList.add('hidden'); }
 $('ev-cancel').addEventListener('click', closeEventModal);
 $('event-modal').addEventListener('click', e=>{ if(e.target.id==='event-modal') closeEventModal(); });
 

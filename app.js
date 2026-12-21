@@ -638,7 +638,7 @@ function gravidanzaLabel(m){
   return `${sett}+${gg} sett.${mancano}`;
 }
 
-// blocchi "Prossimi impegni" + "Questo mese"
+// blocchi "Oggi e domani" + "Questo mese"
 async function loadHomeExtras(){
   // date nascita + parto per i sottotitoli membri
   const { data: hr } = await sb.from('health_records').select('member_id,due_date,birth_date')
@@ -648,55 +648,22 @@ async function loadHomeExtras(){
     if(r.birth_date) homeBirth[r.member_id]=r.birth_date;
   });
   renderHomeMembersOnly();
-  // prossimi eventi: include anche i multi-giorno ancora in corso (iniziati prima, non finiti)
-  const today = new Date().toISOString().slice(0,10);
-  const wide = (()=>{ const d=new Date(); d.setDate(d.getDate()-60); return d.toISOString().slice(0,10); })();
-  const { data: evsRaw } = await sb.from('events')
-    .select('*').eq('household_id', state.household.id)
-    .gte('start_at', wide+'T00:00:00').order('start_at');
-  // tieni quelli che non sono ancora finiti (oggi <= fine), accorpa i ripetuti (multi-giorno), poi i primi 3
-  const seenEv=new Set();
-  const evs = (evsRaw||[]).filter(e=>{
-    const d1=(e.end_at||'').slice(0,10) || (e.start_at||'').slice(0,10);
-    return d1>=today;
-  }).filter(e=>{
-    const who = e.member_id || (Array.isArray(e.member_ids)?e.member_ids.join(','):'');
-    const key = (e.title||'')+'|'+who+'|'+(e.all_day?'1':'0');
-    if(seenEv.has(key)) return false;
-    seenEv.add(key); return true;
-  }).slice(0,3);
+  // impegni di tutti, oggi e domani: include i multi-giorno ancora in corso (iniziati prima, non finiti)
+  const oggi=todayYmd(), domani=addDays(oggi,1);
+  const [{ data: evs }] = await Promise.all([
+    sb.from('events').select('*').eq('household_id', state.household.id)
+      .gte('start_at', addDays(oggi,-60)+'T00:00:00').lt('start_at', addDays(oggi,2)+'T00:00:00').order('start_at'),
+    loadSchedulesCal(),
+  ]);
   const aw=$('home-agenda');
   if(aw){
+    const voci=[
+      ...vociDelGiorno(oggi, evs||[], 'all'),
+      ...vociDelGiorno(domani, evs||[], 'all').map(v=>({ ...v, prefisso:'Domani' })),
+    ];
     aw.innerHTML='';
-    if(!evs || evs.length===0){ aw.innerHTML='<div class="ev-empty">Nessun impegno in programma.</div>'; }
-    else evs.forEach(e=>{
-      // nome partecipanti: lista se gruppo, singolo altrimenti
-      const mids = (Array.isArray(e.member_ids)&&e.member_ids.length) ? e.member_ids : (e.member_id?[e.member_id]:[]);
-      let memName='';
-      if(mids.length>=2){
-        const allIds=state.members.map(m=>m.id);
-        const isAll = allIds.length && allIds.every(id=>mids.includes(id));
-        memName = isAll ? 'Tutta la famiglia' : mids.map(id=>{const m=state.members.find(x=>x.id===id);return m?m.display_name:'';}).filter(Boolean).join(', ');
-      } else if(mids.length===1){
-        const m=state.members.find(x=>x.id===mids[0]); memName=m?m.display_name:'';
-      }
-      // orario inizio + fine (per voli la fine è il CO nella nota)
-      let co='';
-      if(e.note){ const mm=e.note.match(/CO:\s*([0-9:—]+)/); if(mm) co=mm[1]; }
-      let timeHtml;
-      if(e.all_day){ timeHtml=`<span class="t1">all-day</span>`; }
-      else {
-        const startT=(e.start_at||'').slice(11,16);
-        let endT=(co&&co!=='—')?co:((e.end_at||'').slice(11,16));
-        timeHtml = startT ? `<span class="t1">${startT}</span>${endT?`<span class="t2">${endT}</span>`:''}` : '';
-      }
-      const col = CAT_COLORS[e.category]||'var(--ink-soft)';
-      const row=document.createElement('div'); row.className='ev';
-      row.innerHTML=`<span class="time time-range">${timeHtml}</span><span class="dot" style="background:${col}"></span>
-        <div><div class="ti${e.sick?' ti-sick':''}">${e.title}</div>${e.sick?'<span class="sick-tag">🤒 Sick</span>':''}<div class="meta">${[memName,e.location].filter(Boolean).join(' · ')}</div></div>`;
-      row.onclick=()=>openEventView(e);
-      aw.appendChild(row);
-    });
+    if(voci.length) aw.appendChild(listaImpegni(voci));
+    else aw.innerHTML='<div class="ev-empty">Nessun impegno oggi e domani.</div>';
   }
 
   // disponibile: liberi sul conto + nelle buste; i risparmi (Risparmi, Bambini) a parte
@@ -819,6 +786,15 @@ document.addEventListener('click', (e)=>{
   }
 });
 
+// riaprendo l'app in un altro giorno, "oggi" e "domani" vanno aggiornati
+let homeGiorno = giornoOra();
+function giornoOra(){ return new Date().toDateString(); }
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden || !state.household || homeGiorno===giornoOra()) return;
+  homeGiorno=giornoOra();
+  if($('v-oggi').classList.contains('on')) renderHome();
+});
+
 // ---- navigazione tab principali ----
 document.querySelectorAll('#tabbar .tab').forEach(t=>{
   t.addEventListener('click', ()=>{
@@ -832,7 +808,7 @@ document.querySelectorAll('#tabbar .tab').forEach(t=>{
     if(t.dataset.v === 'cal') openCalendar();
     if(t.dataset.v === 'casa') openCasa();
     if(t.dataset.v === 'soldi') openSoldi();
-    if(t.dataset.v === 'home') renderHome();
+    if(t.dataset.v === 'oggi') renderHome();
     if(t.dataset.v === 'fam') renderFamiglia();
     window.scrollTo({top:0,behavior:'smooth'});
   });
