@@ -36,26 +36,39 @@ function alexa(testo, fine = true, reprompt) {
   return out;
 }
 
+// Chiede cosa aggiungere tenendo aperta la skill: la risposta (anche solo "pane")
+// arriva come AggiungiIntent con lo slot "cosa" (serve il dialog model nel modello della skill)
+function chiediCosa(domanda) {
+  const out = alexa(domanda, false, 'Dimmi cosa aggiungo, per esempio latte e pane.');
+  out.response.directives = [{
+    type: 'Dialog.ElicitSlot',
+    slotToElicit: 'cosa',
+    updatedIntent: { name: 'AggiungiIntent', confirmationStatus: 'NONE', slots: { cosa: { name: 'cosa', confirmationStatus: 'NONE' } } },
+  }];
+  return out;
+}
+
 async function rispostaAlexa(body, codice) {
   const req = body.request || {};
   if (req.type === 'SessionEndedRequest') return { version: '1.0', response: {} };
-  if (req.type === 'LaunchRequest') return alexa('Cosa aggiungo alla spesa?', false, 'Dimmi cosa aggiungo, per esempio latte e pane.');
+  // "Alexa, apri applicazione famiglia": chiede subito lo slot, così la risposta da sola ("pane") viene capita
+  if (req.type === 'LaunchRequest') return chiediCosa('Cosa aggiungo alla spesa?');
   if (req.type !== 'IntentRequest') return alexa('Non ho capito.');
   const intent = req.intent || {};
   switch (intent.name) {
     case 'AggiungiIntent': {
       const cosa = intent.slots && intent.slots.cosa && intent.slots.cosa.value;
-      if (!cosa) return alexa('Cosa aggiungo alla spesa?', false, 'Dimmi cosa aggiungo.');
+      if (!cosa) return chiediCosa('Cosa aggiungo alla spesa?');
       return alexa(await aggiungi(codice, cosa, 'alexa'));
     }
     case 'AMAZON.HelpIntent':
-      return alexa('Dimmi cosa aggiungere alla spesa di MAGS, per esempio: latte, pane e uova. Per la farmacia di\': tachipirina alla farmacia.', false, 'Cosa aggiungo?');
+      return chiediCosa('Dimmi cosa aggiungere alla spesa di MAGS, per esempio: latte, pane e uova. Per la farmacia di\': tachipirina alla farmacia.');
     case 'AMAZON.CancelIntent':
     case 'AMAZON.StopIntent':
     case 'AMAZON.NavigateHomeIntent':
       return alexa('Ok.');
     default:
-      return alexa('Dimmi cosa aggiungere alla spesa.', false, 'Cosa aggiungo?');
+      return chiediCosa('Non ho capito. Cosa aggiungo alla spesa?');
   }
 }
 
