@@ -102,10 +102,10 @@ const DUTY_BG = {
   standby:      'rgba(255,170,60,.22)',
   ferie:        'rgba(34,184,166,.24)',
   off:          'rgba(120,210,150,.13)',
-  sick:         'rgba(120,210,150,.13)',
+  sick:         'rgba(224,37,47,.2)',
 };
 // colori pieni per la barra superiore del giorno
-const COL_BLU='#3882f6', COL_ARANCIO='#ff8c1a', COL_FUCSIA='#dc3ca0', COL_VERDE='#3cbf6a';
+const COL_BLU='#3882f6', COL_ARANCIO='#ff8c1a', COL_FUCSIA='#dc3ca0', COL_VERDE='#3cbf6a', COL_ROSSO='#e0252f';
 const DUTY_BAR = {
   early:        COL_BLU,
   late:         COL_ARANCIO,
@@ -114,7 +114,7 @@ const DUTY_BAR = {
   standby:      COL_ARANCIO,
   ferie:        COL_VERDE,
   off:          COL_VERDE,
-  sick:         COL_VERDE, // a casa in malattia
+  sick:         COL_ROSSO, // malattia (Sick)
 };
 // pallini SOLO per eventi non-lavoro (appuntamenti, visite, famiglia)
 // lista dei membri di un evento (member_ids se c'è, altrimenti member_id singolo)
@@ -230,7 +230,9 @@ function sideAssignments(){
 function dutyEventOf(memberId, dateStr){
   return state.cal.events.find(e=>e.category==='lavoro' && e.member_id===memberId && (e.start_at||'').slice(0,10)===dateStr);
 }
+function malatoIl(memberId, dateStr){ return eccezioniDi(memberId, dateStr).some(x=>x.motivo==='malattia'); }
 function adultBar(memberId, dateStr){
+  if(malatoIl(memberId, dateStr) || dutyOfMemberOn(memberId, dateStr)==='sick') return { colors:[COL_ROSSO], dashed:false };
   if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
   const ev=dutyEventOf(memberId, dateStr);
   // riserva a casa: tratteggio verde + blu (mattina) o verde + arancione (pomeriggio)
@@ -266,6 +268,7 @@ function schedulesOn(memberId, dateStr, excs){
 }
 // bambini: mattina (scuola/nido) blu, pomeriggio arancione (anche nuoto), viaggi e speciali fucsia; a casa (weekend, vacanze) verde
 function kidBar(memberId, dateStr){
+  if(malatoIl(memberId, dateStr)) return { colors:[COL_ROSSO], dashed:false };
   if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
   const list=schedulesOn(memberId, dateStr);
   const cols=[];
@@ -436,7 +439,7 @@ function vociDelGiorno(sel, evs, fm){
     if(fm!=='all' && fm!==m.id) return;
     const chip=`<span class="daychip grp"><b style="background:${memberColor(m.id)}">${memberInitial(m.id)}</b></span>`;
     // toccando la riga si segna malattia, assenza, entrata o uscita diversa
-    const tap=(x,t,ora)=>voci.push({ chi:ordineMags(m.id), ora:ora||'', html:`${chip}<span class="gi-t">${escapeHtml(t)}</span>`, apri:()=>{
+    const tap=(x,t,ora)=>voci.push({ malato:!!x&&x.motivo==='malattia', chi:ordineMags(m.id), ora:ora||'', html:`${chip}<span class="gi-t">${escapeHtml(t)}</span>`, apri:()=>{
       // nata da un appuntamento: si cambia dalla sua scheda
       const ev=x&&x.event_id && (evs||state.cal.events).find(e=>e.id===x.event_id);
       if(ev) openEventView(ev); else openAssenza(m.id, sel);
@@ -465,7 +468,7 @@ function vociDelGiorno(sel, evs, fm){
     const iniziaPrima=(e.start_at||'').slice(0,10)<sel;
     // più persone: conta la prima nell'ordine; tutta la famiglia in fondo
     const chi = isWholeFamily(e) ? 9 : Math.min(8, ...eventMembers(e).map(ordineMags));
-    voci.push({ chi, ora: e.all_day||iniziaPrima ? '' : ini,
+    voci.push({ malato:!!e.sick||e.duty_type==='sick', chi, ora: e.all_day||iniziaPrima ? '' : ini,
       html:`${eventChip(e)}<span class="gi-t"><span class="${e.sick?'ti-sick':''}">${escapeHtml(e.title)}</span>${t?` <span class="gi-o">${escapeHtml(t)}</span>`:''}${e.sick?' <span class="sick-tag">🤒 Sick</span>':''}</span>${e.location?`<span class="gi-l">${escapeHtml(e.location)}</span>`:''}`,
       apri:()=>openEventView(e) });
   });
@@ -476,7 +479,7 @@ function vociDelGiorno(sel, evs, fm){
 function listaImpegni(voci){
   const lista=document.createElement('div'); lista.className='gi-list';
   voci.forEach(v=>{
-    const el=document.createElement('div'); el.className='gi'+(v.apri?' gi-tap':'');
+    const el=document.createElement('div'); el.className='gi'+(v.apri?' gi-tap':'')+(v.malato?' gi-malato':'');
     el.innerHTML=(v.prefisso?`<span class="gi-p">${v.prefisso}</span>`:'')+v.html+(v.apri?'<span class="gi-f">›</span>':'');
     if(v.apri) el.onclick=v.apri;
     lista.appendChild(el);

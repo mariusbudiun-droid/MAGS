@@ -569,10 +569,10 @@ function memberState(m){
   if(todayState.loaded){
     if(todayState.flightMembers.has(m.id)){
       const lbl = todayState.dutyLabels ? (todayState.dutyLabels.get(m.id)||'IN VOLO') : 'IN VOLO';
-      const col = lbl==='IN VOLO' ? '#5b6cff' : (lbl==='RIPOSO'?'#78d296':(lbl==='SICK'?'#e2574c':['FERIE','CONGEDO','FESTIVO'].includes(lbl)?'#22b8a6':'#ffaa3c'));
+      const col = lbl==='IN VOLO' ? '#5b6cff' : (lbl==='RIPOSO'?'#78d296':(lbl==='SICK'?'#e0252f':['FERIE','CONGEDO','FESTIVO'].includes(lbl)?'#22b8a6':'#ffaa3c'));
       return { t:lbl, c:col };
     }
-    if(todayState.malati && todayState.malati.has(m.id)) return { t:'MALATTIA', c:'#e2574c' };
+    if(todayState.malati && todayState.malati.has(m.id)) return { t:'MALATTIA', c:'#e0252f' };
     if(todayState.schoolMembers.has(m.id)) return { t:'SCUOLA', c:'#ffaa3c' };
     if(todayState.activityMembers.has(m.id)) return { t:todayState.activityMembers.get(m.id), c:'#9d7bff' };
     return { t:'CASA', c:'#7a85a8' };
