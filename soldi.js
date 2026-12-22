@@ -342,7 +342,7 @@ async function manageBusta(b, forced){
 
   try{
     if(opt==='1' && corrente && CONTI_PARTI_SEPARATE.includes(corrente.name)){
-      const amt=parseFloat((await numPrompt(`Quanti soldi sono arrivati su "${nome}"? (€)\nEs. un regalo o un versamento. Le quote mensili le mette lo Stipendio.`,'0')||'0').replace(',','.'));
+      const amt=parseFloat((await numPrompt(`Quanti soldi sono arrivati su "${nome}"? (€)\nEs. un regalo o un versamento. La quota mensile si registra da sola il 28.`,'0')||'0').replace(',','.'));
       if(!(amt>0)) return;
       await sbRetry(()=>sb.from('transactions').insert({ household_id:hid, kind:'entrata', amount:amt, to_budget:b.id, description:`Versamento ${nome}`, tx_date:new Date().toISOString().slice(0,10), member_id:state.me?state.me.id:null }));
 
@@ -1268,6 +1268,8 @@ document.querySelectorAll('#soldi-subnav .s').forEach(s=>{
 // ============================================================
 // STIPENDIO: entra lo stipendio sul conto, poi ogni busta si
 // ricarica fino al suo importo pieno (l'avanzo lasciato resta).
+// Le quote di Risparmi e Bambini NON passano da qui: le registra
+// il database ogni 28 (sql/2026-12-22_quote_automatiche.sql).
 // ============================================================
 function stipNum(v){ const n=parseFloat(String(v||'').replace(',','.')); return isNaN(n)?0:n; }
 function stipRicaricaPiena(b){
@@ -1280,11 +1282,6 @@ function stipRicaricaPiena(b){
   return Math.max(0, Math.round(((+b.monthly_limit||0)-(+b.balance||0))*100)/100);
 }
 
-// le quote verso i conti risparmio (Risparmi, Bambini) sono giroconti, non ricariche di busta
-function descrizioneRicarica(b){
-  return bustaNascosta(b) ? `Giroconto ${contoDiBusta(b).name} · ${bustaName(b)}` : `Ricarica busta ${bustaName(b)}`;
-}
-
 async function openStipendio(){
   await loadSoldiAll();
   if(!soldi.accounts.length){ alert('Nessun conto disponibile.'); return; }
@@ -1292,9 +1289,10 @@ async function openStipendio(){
   $('stip-account').innerHTML=soldi.accounts.map(a=>`<option value="${a.id}"${a.id===corrente.id?' selected':''}>${a.icon||'🏦'} ${a.name} (${eur(a.balance)})</option>`).join('');
   $('stip-amount').value='';
   const wrap=$('stip-buste'); wrap.innerHTML='';
-  if(!soldi.budgets.length) wrap.innerHTML='<div class="sol-empty">Nessuna busta.</div>';
+  const buste=soldi.budgets.filter(b=>!bustaNascosta(b));
+  if(!buste.length) wrap.innerHTML='<div class="sol-empty">Nessuna busta.</div>';
   // prima le buste del mese, poi gli accantonamenti
-  [...soldi.budgets.filter(b=>!isAccantonamento(b)), ...soldi.budgets.filter(isAccantonamento)].forEach(b=>{
+  [...buste.filter(b=>!isAccantonamento(b)), ...buste.filter(isAccantonamento)].forEach(b=>{
     const bal=+b.balance||0, limit=+b.monthly_limit||0;
     const row=document.createElement('div');
     row.style.cssText='display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);';
@@ -1352,7 +1350,7 @@ async function saveStipendio(){
     // 2) ricarica di ogni busta: spostamento dal conto alla busta
     const rows=ricariche.filter(r=>r.amt>0).map(r=>{
       const b=soldi.budgets.find(x=>String(x.id)===String(r.id));
-      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:b?b.id:r.id, description:descrizioneRicarica(b), tx_date:today, member_id:me };
+      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:b?b.id:r.id, description:`Ricarica busta ${bustaName(b)}`, tx_date:today, member_id:me };
     });
     if(rows.length){ const { error: e2 } = await sbRetry(()=>sb.from('transactions').insert(rows)); if(e2) throw e2; }
     // 3) saldi ricalcolati dai movimenti
@@ -1616,7 +1614,7 @@ function openContoDetail(a){
     const row=document.createElement('div'); row.className='cat'; row.style.cursor='pointer';
     row.innerHTML=`<div class="ci">${bustaIcon(b)}</div>
       <div style="min-width:0;"><div class="cn">${bustaName(b)}</div>
-      <div class="cat-spent">+${eur(b.monthly_limit)} al mese${tgt>0?` · traguardo ${eur(tgt)} (${Math.min(100,Math.round(bal/tgt*100))}%)`:''} · tocca per gestire</div></div>
+      <div class="cat-spent">+${eur(b.monthly_limit)} al mese${tgt>0?` · traguardo ${eur(tgt)} (${Math.min(100,Math.round(bal/tgt*100))}%)`:''}${bustaNascosta(b)?' · si registra il 28':''} · tocca per gestire</div></div>
       <div class="camt">${eur(bal)}</div>`;
     row.onclick=()=>{ $('conto-modal').classList.add('hidden'); openBustaDetail(b); };
     list.appendChild(row);
