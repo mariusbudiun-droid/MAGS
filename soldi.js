@@ -1280,6 +1280,11 @@ function stipRicaricaPiena(b){
   return Math.max(0, Math.round(((+b.monthly_limit||0)-(+b.balance||0))*100)/100);
 }
 
+// le quote verso i conti risparmio (Risparmi, Bambini) sono giroconti, non ricariche di busta
+function descrizioneRicarica(b){
+  return bustaNascosta(b) ? `Giroconto ${contoDiBusta(b).name} · ${bustaName(b)}` : `Ricarica busta ${bustaName(b)}`;
+}
+
 async function openStipendio(){
   await loadSoldiAll();
   if(!soldi.accounts.length){ alert('Nessun conto disponibile.'); return; }
@@ -1347,7 +1352,7 @@ async function saveStipendio(){
     // 2) ricarica di ogni busta: spostamento dal conto alla busta
     const rows=ricariche.filter(r=>r.amt>0).map(r=>{
       const b=soldi.budgets.find(x=>String(x.id)===String(r.id));
-      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:b?b.id:r.id, description:`Ricarica busta ${bustaName(b)}`, tx_date:today, member_id:me };
+      return { household_id:hid, kind:'giroconto', amount:r.amt, from_account:acc.id, to_budget:b?b.id:r.id, description:descrizioneRicarica(b), tx_date:today, member_id:me };
     });
     if(rows.length){ const { error: e2 } = await sbRetry(()=>sb.from('transactions').insert(rows)); if(e2) throw e2; }
     // 3) saldi ricalcolati dai movimenti
