@@ -254,6 +254,21 @@ Respond ONLY with a valid JSON array, no markdown, no explanation:
       if (day.type === 'training') day.assignment = 'TRAINING';
     }
 
+    // Turno finito dopo mezzanotte: un giorno che si apre con CHECK-OUT (senza CHECK-IN prima)
+    // contiene il check-out del giorno precedente. L'AI a volte lo lascia sul giorno sbagliato.
+    const perData = new Map(days.map(d => [d.date, d]));
+    for (const day of days) {
+      const duties = (Array.isArray(day.duties) ? day.duties : []).map(norm);
+      if (!day.checkOut || !(duties[0] || '').startsWith('CHECKOUT')) continue;
+      // se c'è un secondo CHECK-OUT, quello letto può essere del turno di oggi: non si tocca
+      if (duties.filter(x => x.startsWith('CHECKOUT')).length > 1) continue;
+      const t = new Date(`${day.date}T00:00:00Z`);
+      if (isNaN(t)) continue;
+      const ieri = perData.get(new Date(t.getTime() - 86400000).toISOString().slice(0, 10));
+      if (ieri && ['flight', 'ad', 'training'].includes(ieri.type)) ieri.checkOut = day.checkOut;
+      delete day.checkOut;
+    }
+
     for (const day of days) {
       if (day.checkIn)   day.checkIn   = sanitiseTime(day.checkIn);
       if (day.checkOut)  day.checkOut  = sanitiseTime(day.checkOut);
