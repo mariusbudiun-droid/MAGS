@@ -151,12 +151,17 @@ const absMin = s => Date.parse(s.slice(0,16)+':00Z')/60000;
 const daMin = m => new Date(m*60000).toISOString().slice(0,16);
 const oraDi = m => daMin(m).slice(11,16);
 
+// evento che finisce in un giorno diverso da quello d'inizio (viaggio)
+const piuGiorni = e => !!e.end_at && evGiorno(e.end_at)>evGiorno(e.start_at);
+// ora di rientro di un viaggio, '' se non è stata scelta (salvata come 23:59)
+const oraRientro = e => { const t=(e.end_at||'').slice(11,16); return t==='23:59' || (e.all_day && t==='00:00') ? '' : t; };
+
 // intervallo occupato da un evento, in minuti [inizio, fine]; null se non occupa un orario
 function evIntervallo(e){
   const g1=evGiorno(e.start_at), g2=evGiorno(e.end_at)||g1;
   if(e.all_day){
     if(e.category!=='viaggio') return null;
-    return [absMin(g1+'T00:00'), absMin((g2>g1?g2:g1)+'T23:59')];
+    return [absMin(g1+'T00:00'), absMin((g2>g1?g2:g1)+'T'+(piuGiorni(e)&&oraRientro(e)||'23:59'))];
   }
   const a=absMin(e.start_at);
   let b=e.end_at ? absMin(e.end_at) : null;
@@ -222,7 +227,7 @@ async function analizzaEvento(ev){
 
 function soluzioni(ev, iv, eventi, chi, conflitti, orari){
   const sol={ persone:[], spostare:[], adulti:null };
-  if(ev.all_day) return sol;
+  if(ev.all_day || piuGiorni(ev)) return sol;
   const libero=(id,v)=>occupato(id, v, eventi, ev).length===0;
   const adulti=state.members.filter(m=>m.member_type==='adulto' && !m.is_expected);
   const bimbi=chi.filter(id=>isChild(state.members.find(m=>m.id===id)));
@@ -276,7 +281,7 @@ function occTesto(o){
     return o.vicino ? `ha il check-in alle ${oraDi(o.iv[0])}: troppo vicino` : base;
   }
   if(o.tipo==='orario') return `ha ${o.s.label||'attività'} ${hhmm(o.s.start_time)}–${hhmm(o.s.end_time)}`;
-  if(o.e.all_day) return `è via (${o.e.title})`;
+  if(o.e.all_day || piuGiorni(o.e)) return `è via (${o.e.title})`;
   return `ha già "${o.e.title}" ${oraDi(o.iv[0])}–${oraDi(o.iv[1])}`;
 }
 function serveAvviso(a){
@@ -323,7 +328,7 @@ async function mostraAvvisi(ev, dati){
     };
     const b=(k,t,f)=>{ const x=mk('button','sceltaq'+(attuale===k?' on':''),t); x.type='button'; x.onclick=f; riga.appendChild(x); };
     b('salta', scuola?'Salta la scuola':'Salta', ()=>salva('salta'));
-    if(!ev.all_day){
+    if(!ev.all_day && !piuGiorni(ev)){
       // mezz'ora per lo spostamento, arrotondata al quarto d'ora; proposta solo se resta almeno un'ora
       const entra=Math.ceil((a.iv[1]+30)/15)*15, esce=Math.floor((a.iv[0]-30)/15)*15;
       if(entra<=en-60 || attuale==='entra') b('entra', attuale==='entra'?`Entra alle ${hhmm(o.exc.entra_time)}`:`Entra tardi (${oraDi(entra)})`, ()=>salva('entra', oraDi(entra)));

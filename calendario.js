@@ -464,8 +464,11 @@ function vociDelGiorno(sel, evs, fm){
     // turni da roster: check-in e check-out sono nella nota
     const cc=(e.note||'').match(/CI:\s*([0-9:—]+)\s+CO:\s*([0-9:—]+)/);
     const ini=(e.start_at||'').slice(11,16), fine=(e.end_at||'').slice(11,16);
-    const t = cc ? `CI ${cc[1]} · CO ${cc[2]}` : e.all_day ? '' : ini+(fine&&fine!==ini?'–'+fine:'');
     const iniziaPrima=(e.start_at||'').slice(0,10)<sel;
+    // viaggio di più giorni: l'ora di partenza solo il primo giorno, quella di rientro solo l'ultimo
+    const viaggio = !iniziaPrima ? (e.all_day?'':'dalle '+ini)
+      : sel===(e.end_at||'').slice(0,10) && oraRientro(e) ? 'fino alle '+oraRientro(e) : '';
+    const t = cc ? `CI ${cc[1]} · CO ${cc[2]}` : piuGiorni(e) ? viaggio : e.all_day ? '' : ini+(fine&&fine!==ini?'–'+fine:'');
     // più persone: conta la prima nell'ordine; tutta la famiglia in fondo
     const chi = isWholeFamily(e) ? 9 : Math.min(8, ...eventMembers(e).map(ordineMags));
     voci.push({ malato:!!e.sick||e.duty_type==='sick', chi, ora: e.all_day||iniziaPrima ? '' : ini,
@@ -587,7 +590,8 @@ function openEventModal(ev){
   $('ev-multi').checked = !!isMulti;
   $('ev-enddate').value = isMulti ? endDay : '';
   $('ev-enddate-wrap').style.display = isMulti ? 'block' : 'none';
-  $('ev-times-wrap').style.display = isMulti ? 'none' : 'flex';
+  if(isMulti) $('ev-end').value = oraRientro(ev);
+  etichetteOre(!!isMulti);
   $('ev-delete').style.display = ev ? 'block' : 'none';
   // "Altro" aperto solo se l'evento ha già dettagli
   const hasMore = ev && (ev.note || isMulti || (ev.category && !['appuntamento','famiglia'].includes(ev.category)));
@@ -595,6 +599,12 @@ function openEventModal(ev){
   $('ev-more-btn').classList.toggle('hidden', !!hasMore);
   clearError('ev-error');
   $('event-modal').classList.remove('hidden');
+}
+
+// più giorni: le ore sono quelle di partenza (primo giorno) e di rientro (ultimo giorno)
+function etichetteOre(multi){
+  $('ev-start-label').textContent = multi ? 'Ora di partenza' : 'Ora (facoltativa)';
+  $('ev-end-label').textContent = multi ? 'Ora di rientro' : 'Fine';
 }
 
 // ---- scheda evento in sola lettura (dal calendario e dalle notifiche) ----
@@ -613,11 +623,12 @@ function openEventView(ev, avvisi){
   const d1=(ev.start_at||'').slice(0,10), d2=(ev.end_at||'').slice(0,10);
   const multi = d2 && d2!==d1;
   // data
-  const dEl=$('evv-date'); dEl.textContent = multi ? `dal ${evDataLunga(d1)}` : evDataLunga(d1);
-  if(multi){ const s=document.createElement('span'); s.className='evview-sub'; s.textContent=`al ${evDataLunga(d2)}`; dEl.appendChild(s); }
+  const dEl=$('evv-date'); dEl.textContent = multi ? `dal ${evDataLunga(d1)}${ev.all_day?'':', ore '+ev.start_at.slice(11,16)}` : evDataLunga(d1);
+  if(multi){ const s=document.createElement('span'); s.className='evview-sub'; s.textContent=`al ${evDataLunga(d2)}${oraRientro(ev)?', ore '+oraRientro(ev):''}`; dEl.appendChild(s); }
   // ora (per i voli la fine è il CO nella nota)
   let ora='';
-  if(ev.all_day){ ora = multi ? '' : 'Tutto il giorno'; }
+  if(multi) ora=''; // già scritta accanto alle date
+  else if(ev.all_day){ ora = 'Tutto il giorno'; }
   else {
     const t1=(ev.start_at||'').slice(11,16);
     let t2=(ev.end_at||'').slice(11,16);
@@ -666,7 +677,7 @@ $('evv-edit').addEventListener('click', ()=>{ const ev=viewingEvent; closeEventV
 $('ev-multi').addEventListener('change', ()=>{
   const on=$('ev-multi').checked;
   $('ev-enddate-wrap').style.display = on ? 'block' : 'none';
-  $('ev-times-wrap').style.display = on ? 'none' : 'flex';
+  etichetteOre(on);
 });
 
 $('ev-more-btn').addEventListener('click', ()=>{ $('ev-more').classList.remove('hidden'); $('ev-more-btn').classList.add('hidden'); });
@@ -690,9 +701,11 @@ $('ev-save').addEventListener('click', async ()=>{
   let start_at, end_at, allDay;
   if(multi){
     if(!endDate || endDate < date){ showError('ev-error','Scegli una data di fine valida.'); return; }
-    allDay = true;
-    start_at = `${date}T00:00:00`;
-    end_at = `${endDate}T23:59:00`;
+    if(endDate===date && startT && endT && endT<=startT){ showError('ev-error','Il rientro deve essere dopo la partenza.'); return; }
+    // ore facoltative: senza partenza conta tutto il primo giorno, senza rientro tutto l'ultimo
+    allDay = !startT;
+    start_at = `${date}T${startT||'00:00'}:00`;
+    end_at = `${endDate}T${endT||'23:59'}:00`;
   } else {
     allDay = !startT;
     start_at = allDay ? `${date}T00:00:00` : `${date}T${startT}:00`;
@@ -798,7 +811,8 @@ $('ev-delete').addEventListener('click', async ()=>{
 // rimuove un singolo giorno da un evento multi-giorno (accorcia o spezza in due)
 async function splitMultiDay(ev, dayStr){
   const startDay=(ev.start_at||'').slice(0,10), endDay=(ev.end_at||'').slice(0,10);
-  const startTime=(ev.start_at||'').slice(10), endTime=(ev.end_at||'').slice(10);
+  // i giorni ai bordi del taglio sono interi: l'ora di partenza e di rientro restano solo sui giorni originali
+  const giornoIntero='T00:00:00', fineGiorno='T23:59:00', endTime=(ev.end_at||'').slice(10);
   if(dayStr<startDay || dayStr>endDay) return; // fuori range, niente
   const dayBefore = new Date(dayStr+'T12:00:00'); dayBefore.setDate(dayBefore.getDate()-1);
   const dayAfter  = new Date(dayStr+'T12:00:00'); dayAfter.setDate(dayAfter.getDate()+1);
@@ -809,18 +823,18 @@ async function splitMultiDay(ev, dayStr){
     await sb.from('events').delete().eq('id', ev.id);
   } else if(dayStr===startDay){
     // togli il primo giorno: l'evento parte dal giorno dopo
-    await sb.from('events').update({ start_at: dA+startTime }).eq('id', ev.id);
+    await sb.from('events').update({ start_at: dA+giornoIntero, all_day: true }).eq('id', ev.id);
   } else if(dayStr===endDay){
     // togli l'ultimo giorno: l'evento finisce il giorno prima
-    await sb.from('events').update({ end_at: dB+endTime }).eq('id', ev.id);
+    await sb.from('events').update({ end_at: dB+fineGiorno }).eq('id', ev.id);
   } else {
     // giorno in mezzo: accorcia l'attuale fino al giorno prima, crea un nuovo troncone dopo
-    await sb.from('events').update({ end_at: dB+endTime }).eq('id', ev.id);
+    await sb.from('events').update({ end_at: dB+fineGiorno }).eq('id', ev.id);
     await sb.from('events').insert({
-      household_id: ev.household_id, member_id: ev.member_id, title: ev.title,
+      household_id: ev.household_id, member_id: ev.member_id, member_ids: ev.member_ids||null, title: ev.title,
       category: ev.category, duty_type: ev.duty_type||null,
-      start_at: dA+startTime, end_at: endDay+endTime,
-      all_day: ev.all_day, location: ev.location||null, note: ev.note||null,
+      start_at: dA+giornoIntero, end_at: endDay+endTime,
+      all_day: true, location: ev.location||null, note: ev.note||null,
       source: ev.source||'manuale', created_by: state.me?state.me.id:null,
     });
   }
