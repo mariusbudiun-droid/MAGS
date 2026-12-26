@@ -137,7 +137,10 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 .su-del{background:none;border:none;color:var(--ink-soft);font-size:20px;cursor:pointer;padding:0 4px;flex:none;}
 
 /* ---------- app (home) ---------- */
-.app{min-height:100dvh;display:flex;flex-direction:column;}
+/* La pagina in sé non scorre mai: scorre solo la sezione aperta (.view).
+   Così su iPhone la barra del menu non può staccarsi dal fondo durante lo scorrimento. */
+html{overscroll-behavior:none;}
+.app{position:fixed;inset:0;overflow:hidden;}
 .app-screen{flex:1;padding:18px 16px calc(96px + env(safe-area-inset-bottom));}
 .greet{padding:8px 2px 14px;}
 .greet .kick{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);font-family:var(--mono);}
@@ -167,7 +170,7 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 .statepill{margin-left:auto;font-size:10px;font-weight:800;padding:6px 12px;border-radius:var(--pill);letter-spacing:.04em;flex:none;text-transform:uppercase;}
 
 /* tabbar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:space-around;padding:10px 4px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line);}
+.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:space-around;padding:10px 4px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line);}
 .tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:700;color:var(--ink-soft);flex:1;}
 .tab svg{width:22px;height:22px;}
 .tab.on{color:var(--accent);}
@@ -177,7 +180,7 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 
 /* ---------- viste / sezioni ---------- */
 .view{display:none;}
-.view.on{display:block;animation:fade .3s ease;}
+.view.on{display:block;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior-x:none;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top);animation:fade .3s ease;}
 @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
 .tab{cursor:pointer;}
 
@@ -406,7 +409,7 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 .ev-empty{font-size:13px;color:var(--ink-soft);text-align:center;padding:18px 8px;}
 
 /* FAB */
-.fab{position:fixed;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:16px;background:var(--grad);color:#fff;border:none;font-size:28px;cursor:pointer;z-index:60;box-shadow:var(--shadow);}
+.fab{position:absolute;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:16px;background:var(--grad);color:#fff;border:none;font-size:28px;cursor:pointer;z-index:60;box-shadow:var(--shadow);}
 
 /* modal */
 .spinner{width:38px;height:38px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);margin:0 auto;animation:spin .8s linear infinite;}

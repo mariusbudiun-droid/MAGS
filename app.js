@@ -810,9 +810,15 @@ document.querySelectorAll('#tabbar .tab').forEach(t=>{
     if(t.dataset.v === 'soldi') openSoldi();
     if(t.dataset.v === 'oggi') renderHome();
     if(t.dataset.v === 'fam') renderFamiglia();
-    window.scrollTo({top:0,behavior:'smooth'});
+    $('v-'+t.dataset.v).scrollTo({top:0,behavior:'smooth'});
   });
 });
+// Chiusa la tastiera, iOS a volte lascia la pagina spostata: la rimette a posto
+document.addEventListener('focusout', ()=>setTimeout(()=>{
+  if($('home').classList.contains('hidden')) return;
+  if(document.activeElement && document.activeElement.matches('input,textarea,select')) return;
+  if(window.scrollY) window.scrollTo(0,0);
+}, 80));
 
 // ---- navigazione sottosezioni Casa ----
 document.querySelectorAll('#casa-subnav .s').forEach(s=>{
