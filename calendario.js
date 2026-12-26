@@ -233,7 +233,9 @@ function dutyEventOf(memberId, dateStr){
 function malatoIl(memberId, dateStr){ return eccezioniDi(memberId, dateStr).some(x=>x.motivo==='malattia'); }
 function adultBar(memberId, dateStr){
   if(malatoIl(memberId, dateStr) || dutyOfMemberOn(memberId, dateStr)==='sick') return { colors:[COL_ROSSO], dashed:false };
-  if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
+  return conViaggio(memberId, dateStr, turnoBar(memberId, dateStr));
+}
+function turnoBar(memberId, dateStr){
   const ev=dutyEventOf(memberId, dateStr);
   // riserva a casa: tratteggio verde + blu (mattina) o verde + arancione (pomeriggio)
   if(ev && !ev.sick && /standby casa/i.test(ev.note||'')){
@@ -248,14 +250,30 @@ function isWeekend(dateStr){ const d=new Date(dateStr+'T12:00:00').getDay(); ret
 function isSchoolSched(s){ return /scuola|infanzia|nido|elem|medie/i.test((s.label||'')+' '+(s.kind||'')); }
 // fucsia solo per le attività segnate come "Speciale" (il nuoto segue l'orario come la ginnastica)
 function isSpecialSched(s){ return s.kind==='speciale'; }
-// viaggio / vacanza fuori casa di più giorni: bordo fucsia per chi parte
-function inViaggio(memberId, dateStr){
-  return state.cal.events.some(e=>{
-    if(e.category!=='viaggio') return false;
-    const d0=(e.start_at||'').slice(0,10), d1=(e.end_at||'').slice(0,10);
-    if(!(d1 && d1>d0 && dateStr>=d0 && dateStr<=d1)) return false;
+// viaggio / vacanza fuori casa di più giorni, per chi parte: 'tutto' il giorno, 'parte' (via dalla
+// partenza in poi) o 'torna' (via fino al rientro). Partenza prima delle 10 o rientro dopo le 18 = tutto il giorno
+function viaggioIl(memberId, dateStr){
+  const tipi=state.cal.events.filter(e=>{
+    if(e.category!=='viaggio' || !piuGiorni(e)) return false;
+    if(dateStr<evGiorno(e.start_at) || dateStr>evGiorno(e.end_at)) return false;
     return isWholeFamily(e) || eventMembers(e).includes(memberId);
+  }).map(e=>{
+    if(dateStr===evGiorno(e.start_at) && !e.all_day && e.start_at.slice(11,16)>='10:00') return 'parte';
+    const rientro=oraRientro(e);
+    if(dateStr===evGiorno(e.end_at) && rientro && rientro<='18:00') return 'torna';
+    return 'tutto';
   });
+  if(!tipi.length) return null;
+  return tipi.every(t=>t===tipi[0]) ? tipi[0] : 'tutto';
+}
+// bordo di un giorno di viaggio: fucsia, o metà fucsia e metà col colore che il giorno avrebbe avuto
+function conViaggio(memberId, dateStr, base){
+  const v=viaggioIl(memberId, dateStr);
+  if(!v) return base;
+  // riserva a casa: il colore del turno è il secondo del tratteggio
+  const cols=!base ? [] : base.dashed ? base.colors.slice(-1) : base.colors;
+  if(v==='tutto' || !cols.length) return { colors:[COL_FUCSIA], dashed:false };
+  return { colors: v==='parte' ? [cols[0], COL_FUCSIA] : [COL_FUCSIA, cols[cols.length-1]], dashed:false };
 }
 // attività ricorrenti di un membro in un giorno (rispetta date di inizio/fine e vacanze)
 function schedulesOn(memberId, dateStr, excs){
@@ -269,7 +287,9 @@ function schedulesOn(memberId, dateStr, excs){
 // bambini: mattina (scuola/nido) blu, pomeriggio arancione (anche nuoto), viaggi e speciali fucsia; a casa (weekend, vacanze) verde
 function kidBar(memberId, dateStr){
   if(malatoIl(memberId, dateStr)) return { colors:[COL_ROSSO], dashed:false };
-  if(inViaggio(memberId, dateStr)) return { colors:[COL_FUCSIA], dashed:false };
+  return conViaggio(memberId, dateStr, orariBar(memberId, dateStr));
+}
+function orariBar(memberId, dateStr){
   const list=schedulesOn(memberId, dateStr);
   const cols=[];
   list.forEach(s=>{
