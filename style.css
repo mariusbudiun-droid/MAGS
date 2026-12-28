@@ -140,7 +140,9 @@ select.field{appearance:none;-webkit-appearance:none;background-image:url("data:
 /* La pagina in sé non scorre mai: scorre solo la sezione aperta (.view).
    Così su iPhone la barra del menu non può staccarsi dal fondo durante lo scorrimento. */
 html{overscroll-behavior:none;}
-.app{position:fixed;inset:0;overflow:hidden;}
+/* absolute e non fixed: con uno strato fixed a tutto schermo iOS lascia la barra di stato
+   (ora, batteria) grigia dopo aver chiuso una finestra. */
+.app{position:absolute;inset:0;overflow:hidden;}
 .app-screen{flex:1;padding:18px 16px calc(96px + env(safe-area-inset-bottom));}
 .greet{padding:8px 2px 14px;}
 .greet .kick{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);font-family:var(--mono);}
