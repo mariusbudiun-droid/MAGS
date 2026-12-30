@@ -342,8 +342,8 @@ function renderMonth(){
     if(dateStr===todayYmd()) cell.classList.add('today');
     if(dateStr===state.cal.selDate) cell.classList.add('sel');
     const evs=eventsForDay(dateStr);
-    const bars = cell.classList.contains('sel') ? '' : sideBarsHtml(dateStr);
-    cell.innerHTML=`${bars}<span class="mg-n">${d}</span><span class="mg-chips">${dayChips(evs,4)}</span>`;
+    const bars = cell.classList.contains('sel') && !suPc() ? '' : sideBarsHtml(dateStr);
+    cell.innerHTML=`${bars}<span class="mg-n">${d}</span><span class="mg-chips">${dayChips(evs,4)}</span>${pcImpegni(dateStr,evs,4)}`;
     cell.onclick=()=>{ state.cal.selDate=dateStr; renderMonth(); renderDayAgenda(); };
     grid.appendChild(cell);
   }
@@ -444,8 +444,8 @@ function renderWeek(){
     const cell=document.createElement('div'); cell.className='wday';
     if(dateStr===state.cal.selDate) cell.classList.add('sel');
     const evs=eventsForDay(dateStr);
-    const bars = dateStr===state.cal.selDate ? '' : sideBarsHtml(dateStr);
-    cell.innerHTML=`${bars}<span class="wn">${DOW_IT[i]}</span><span class="wd">${d.getDate()}</span><span class="wpips">${dayChips(evs,2)}</span>`;
+    const bars = dateStr===state.cal.selDate && !suPc() ? '' : sideBarsHtml(dateStr);
+    cell.innerHTML=`${bars}<span class="wn">${DOW_IT[i]}</span><span class="wd">${d.getDate()}</span><span class="wpips">${dayChips(evs,2)}</span>${pcImpegni(dateStr,evs,9)}`;
     cell.onclick=()=>{ state.cal.selDate=dateStr; renderWeek(); renderDayAgenda(); };
     wrap.appendChild(cell);
   }
