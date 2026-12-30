@@ -2,11 +2,12 @@
 // MAGS — Service Worker
 // Cache-bump: incrementa CACHE_VERSION a ogni release.
 // ============================================================
-const CACHE_VERSION = 'mags-v1.10.5';
+const CACHE_VERSION = 'mags-v1.11.0';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
+  './pc.css',
   './config.js',
   './offline.js',
   './app.js',
@@ -16,6 +17,7 @@ const ASSETS = [
   './calendario.js',
   './impegni.js',
   './soldi.js',
+  './pc.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

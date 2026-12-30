@@ -796,9 +796,9 @@ document.addEventListener('visibilitychange', ()=>{
 });
 
 // ---- navigazione tab principali ----
-document.querySelectorAll('#tabbar .tab').forEach(t=>{
+document.querySelectorAll('#tabbar .tab[data-v]').forEach(t=>{
   t.addEventListener('click', ()=>{
-    document.querySelectorAll('#tabbar .tab').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('#tabbar .tab[data-v]').forEach(x=>x.classList.remove('on'));
     t.classList.add('on');
     document.querySelectorAll('#home .view').forEach(v=>v.classList.remove('on'));
     $('v-'+t.dataset.v).classList.add('on');
